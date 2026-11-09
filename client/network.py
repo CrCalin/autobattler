@@ -1,32 +1,39 @@
-import json
+from msgspec import msgpack
 from queue import Queue, Empty
+from websockets import ConnectionClosedError, ConnectionClosedOK
 from websockets.sync.client import ClientConnection
-from game.network import Message
-
+from shared.network import Event, DisconnectEvent
+import shared.globals
 
 class GameConnection:
     def __init__(self, ws: ClientConnection) -> None:
         self.ws = ws
-        self.inbox: Queue[Message] = Queue()
+        self.inbox: Queue[Event] = Queue()
+
+        self.encoder = msgpack.Encoder()
+        self.decoder = msgpack.Decoder(type=Event)
 
     def receive_all(self) -> None:
         try:
             for message in self.ws:
-                self.inbox.put_nowait(json.loads(message))
+                assert isinstance(message, bytes) # This is just for pyright's type checking
+                self.inbox.put_nowait(self.decoder.decode(message))
+                if shared.globals.debug:
+                    print(f"Received: {self.decoder.decode(message)}")
         finally:
-            self.inbox.put_nowait({"type": "disconnected"})
+            self.inbox.put_nowait(DisconnectEvent())
 
-    def send(self, message: Message) -> None:
-        self.ws.send(json.dumps(message))
+    def send(self, event: Event) -> None:
+        self.ws.send(self.encoder.encode(event))
 
-    def poll(self) -> list[Message]:
-        messages: list[Message] = []
+    def poll(self) -> list[Event]:
+        events: list[Event] = []
 
         while True:
             try:
-                messages.append(self.inbox.get_nowait())
+                events.append(self.inbox.get_nowait())
             except Empty:
-                return messages
+                return events
 
     def close(self) -> None:
         self.ws.close()
