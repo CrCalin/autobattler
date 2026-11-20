@@ -1,71 +1,68 @@
-import arcade.gui
+from arcade.gui import UIAnchorLayout, UIBoxLayout, UIFlatButton, UILabel, UIInputText
+import arcade.color
 from .scene import Scene
 from .main_menu import MainMenuScene
 from shared.network import AuthenticateEvent, AuthenticateResponseEvent
 from shared.validation import check_username
+from client.ui_helpers import tree_from_dict
 
 class AuthenticateScene(Scene):
-    def __init__(self):
-        super().__init__()
-
-        self._init_ui()
-
     def _init_ui(self):
-        anchor = arcade.gui.UIAnchorLayout()
+        anchor = UIAnchorLayout()
         
-        vbox = arcade.gui.UIBoxLayout(
+        vbox = UIBoxLayout(
             vertical=True,
             space_between=15
         )
 
-        vbox.add(arcade.gui.UILabel(
+        authenticate_label = UILabel(
             text="Authenticate",
             font_size=48
-        ))
+        )
 
-        row = arcade.gui.UIBoxLayout(
+        row = UIBoxLayout(
             vertical=False,
             space_between=10
         )
 
-        row.add(arcade.gui.UILabel(
+        username_label = UILabel(
             text="Username:",
-            font_size=18
-        ))
+            font_size=36
+        )
 
-        self.username_input = arcade.gui.UIInputText(
+        self.username_input = UIInputText(
             width=250,
             height=40,
             font_size=24
         )
 
-        row.add(self.username_input)
-
-        vbox.add(row)
-
-        self.button = arcade.gui.UIFlatButton(
+        self.button = UIFlatButton(
             text="Login",
             width=300,
             height=50
         )
-
         self.button.push_handlers(on_click=self.attempt_login)
+        self.button.disabled = True
 
-        vbox.add(self.button)
-
-        self.error_label = arcade.gui.UILabel(
+        self.error_label = UILabel(
             text="",
             font_size=18,
             text_color=arcade.color.RED
         )
 
-        vbox.add(self.error_label)
-
-        anchor.add(
-            child=vbox,
-            anchor_x="center_x",
-            anchor_y="center_y"
-        )
+        tree_from_dict({
+            anchor: {
+                vbox: {
+                    authenticate_label: None,
+                    row: {
+                        username_label: None,
+                        self.username_input: None
+                    },
+                    self.button: None,
+                    self.error_label: None
+                }
+            }
+        })
 
         self.ui.add(anchor)
 
@@ -81,6 +78,7 @@ class AuthenticateScene(Scene):
             return
 
         self.game.conn.send(AuthenticateEvent(self.username_input.text))
+        self.game.username = self.username_input.text
 
         self.button.disabled = True
 
@@ -105,6 +103,9 @@ class AuthenticateScene(Scene):
                                 self.error_label.text = "Already authenticated, try restarting game"
                         self.button.disabled = False
                 case _:
-                    self.game.default_event_handler(event)
+                    self.game.default_network_event_handler(event)
 
-
+        if len(self.username_input.text) < 4:
+            self.button.disabled = True
+        else:
+            self.button.disabled = False

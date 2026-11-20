@@ -16,7 +16,9 @@ class GameConnection:
     def receive_all(self) -> None:
         try:
             for message in self.ws:
-                assert isinstance(message, bytes) # This is just for pyright's type checking
+                if not isinstance(message, bytes):
+                    print("Received non-bytes message")
+                    continue
                 self.inbox.put_nowait(self.decoder.decode(message))
                 if shared.globals.debug:
                     print(f"Received: {self.decoder.decode(message)}")

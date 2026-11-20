@@ -23,4 +23,13 @@ class MessageEvent(EventBase): # For debuging only, TODO: remove in final build
 class DisconnectEvent(EventBase):
     pass
 
-type Event = AuthenticateEvent | AuthenticateResponseEvent | MessageEvent | DisconnectEvent
+class JoinQueueEvent(EventBase):
+    pass
+
+class LeaveQueueEvent(EventBase):
+    pass
+
+class MatchMadeEvent(EventBase):
+    pass
+
+type Event = AuthenticateEvent | AuthenticateResponseEvent | MessageEvent | DisconnectEvent | JoinQueueEvent | LeaveQueueEvent | MatchMadeEvent

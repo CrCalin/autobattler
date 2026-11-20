@@ -1,51 +1,27 @@
 import asyncio
 from websockets import ConnectionClosedError, ConnectionClosedOK
 from websockets.asyncio.server import ServerConnection, serve
+from server.client_info import ClientInfo
+from server.client_states.connected import ConnectedState
+from server.client_states.state_base import ClientStateBase
 from server.network import GameConnection
-from shared.network import AuthenticateEvent, AuthenticateResponseEvent, MessageEvent, DisconnectEvent
+from server.server_state import ServerState
 from shared.validation import check_username
 import shared.globals
 
-users: dict[str, GameConnection] = {}
+server_state = ServerState()
 
 async def handle_client(ws: ServerConnection) -> None:
     conn = GameConnection(ws)
-    client_username: str | None = None # if not None, the client is considered authenticated
+    client_info = ClientInfo(conn)
+    client_state: ClientStateBase = ConnectedState()
 
     try:
         while True:
             event = await conn.receive()
 
-            match event:
-                case AuthenticateEvent(username):
-                    if client_username is not None:
-                        await conn.send(AuthenticateResponseEvent(AuthenticateResponseEvent.Response.ALREADY_AUTHENTICATED))
-                        continue
-
-                    if check_username(username) != "ok":
-                        await conn.send(AuthenticateResponseEvent(AuthenticateResponseEvent.Response.INVALID_USERNAME))
-                        continue
-
-                    if username in users:
-                        await conn.send(AuthenticateResponseEvent(AuthenticateResponseEvent.Response.USERNAME_IN_USE))
-                        continue
-
-                    client_username = username
-                    users[client_username] = conn
-
-                    await conn.send(AuthenticateResponseEvent(AuthenticateResponseEvent.Response.OK))
-
-                case MessageEvent(message):
-                    if client_username is None:
-                        continue
-
-                    print(f"{client_username}: {message}")
-
-                case DisconnectEvent():
-                    break
-
-                case _:
-                    print(f"Unhandled event: {event}. A regular client should never send this.")
+            client_state = client_state.handle_server(client_info)
+            client_state = await client_state.handle_network(event, client_info, server_state, conn)
 
             if shared.globals.debug:
                 print(event)
@@ -54,8 +30,8 @@ async def handle_client(ws: ServerConnection) -> None:
     except ConnectionClosedError as exc:
         print(f"Client disconnected unexpectedly: {exc}")
     finally:
-        if client_username is not None:
-            users.pop(client_username)
+        if client_info.username is not None:
+            server_state.remove_client(client_info)
 
         await conn.close()
 

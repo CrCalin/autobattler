@@ -1,4 +1,6 @@
 def check_username(username: str) -> str:
+    if len(username) == 0:
+        return "can not be empty"
     if len(username) < 4:
         return "too short"
     if len(username) > 32:
