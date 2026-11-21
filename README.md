@@ -1,5 +1,5 @@
 The architecture is simple in concept:
-- `game/` = logic of the game
+- `shared/` = logic of the game and other shared code
 - `server/` = server that connects players and hosts lobbies
 - `client/` = client that connects to the server, and displays the game visually
 
