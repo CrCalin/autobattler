@@ -1,6 +1,9 @@
 import math
 
-from arcade import LBWH, MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, Sprite, SpriteList, Text, color, draw_rect_outline
+from arcade import (
+    LBWH, MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, Sprite, SpriteList, Text, color,
+    draw_rect_filled, draw_rect_outline,
+)
 from arcade.types import Rect
 
 from client.constants import GAME_HEIGHT, GAME_WIDTH
@@ -52,6 +55,7 @@ class GameScene(scenes.Scene):
 
         board_start_x = GAME_WIDTH / 2 - BOARD_WIDTH / 2
         board_end_y = GAME_HEIGHT - BOARD_HEIGHT
+        self.enemy_field = LBWH(board.center_x, board_end_y, BOARD_WIDTH / 2, BOARD_HEIGHT)
         self.unit_shop_text = list[Text]()
         self.unit_shop_text.append(Text(
             "Cost: $10\nUpkeep: $2",
@@ -136,6 +140,7 @@ class GameScene(scenes.Scene):
         self.background.draw(pixelated=True)
         self.unit_sprites.draw(pixelated=True)
         if self.selected_slot is not None:
+            draw_rect_filled(self.enemy_field, (255, 0, 0, 80))
             draw_rect_outline(self.selected_slot, color.WHITE)
         for text in self.unit_shop_text:
             text.draw()

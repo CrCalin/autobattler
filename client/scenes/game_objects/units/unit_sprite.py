@@ -8,7 +8,7 @@ class UnitSprite(Sprite):
         x, y = Board.cell_to_pos(*unit.get_board_position())
         super().__init__(
             "client/assets/fighter.png",
-            scale=1,
+            scale=1.5,
             center_x=x,
             center_y=y,
         )
