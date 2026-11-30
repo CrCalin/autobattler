@@ -8,16 +8,24 @@ from server.server_event import ServerEvent
 from shared.game.game_state import GameState
 from shared.network import MatchMadeEvent
 
+
+class Lobby:
+    def __init__(self, players: tuple[ClientInfo, ClientInfo]):
+        self.players = players
+        self.game_state = GameState()
+
+
 class ServerState:
     _clients: dict[str, ClientInfo] = {}
     _matchmaking_queue: list[str] = []
-    _lobbies: dict[ClientInfo, GameState] = {}
+    _lobbies: dict[ClientInfo, Lobby] = {}
 
     def add_client(self, client: ClientInfo):
         if client.username is not None:
             self._clients[client.username] = client
 
     def remove_client(self, client: ClientInfo):
+        self._lobbies.pop(client, None)
         if client.username is not None:
             if client.username in self._matchmaking_queue:
                 self.remove_from_matchmaking_queue(client.username)
@@ -33,21 +41,22 @@ class ServerState:
         self._matchmaking_queue.append(username)
 
         if len(self._matchmaking_queue) >= 2:
-            await asyncio.gather(
-                self._clients[self._matchmaking_queue[0]].conn.send(MatchMadeEvent()),
-                self._clients[self._matchmaking_queue[1]].conn.send(MatchMadeEvent()),
-            )
             client1 = self._matchmaking_queue.pop(0)
             client2 = self._matchmaking_queue.pop(0)
 
             self._clients[client1].server_event = ServerEvent.MATCH_MADE
             self._clients[client2].server_event = ServerEvent.MATCH_MADE
             
-            lobby = GameState()
+            lobby = Lobby((self._clients[client1], self._clients[client2]))
             self._lobbies[self._clients[client2]] = lobby
             self._lobbies[self._clients[client1]] = lobby
+
+            await asyncio.gather(
+                self._clients[client1].conn.send(MatchMadeEvent()),
+                self._clients[client2].conn.send(MatchMadeEvent()),
+            )
         
-    def get_lobby(self, client: ClientInfo) -> GameState:
+    def get_lobby(self, client: ClientInfo) -> Lobby:
         return self._lobbies[client]
 
     def remove_from_matchmaking_queue(self, username: str):

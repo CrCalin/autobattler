@@ -97,6 +97,7 @@ class AuthenticateScene(scenes.Scene):
             print("REMOVE THIS IN FINAL BUILD")
             return
         if symbol == arcade.key.SPACE:
+            self.game.username = None
             self.game.set_scene(scenes.GameScene())
 
     def on_update(self, delta_time: float):
@@ -119,6 +120,7 @@ class AuthenticateScene(scenes.Scene):
                             case AuthenticateResponseEvent.Response.ALREADY_AUTHENTICATED:
                                 self.error_label.text = "Already authenticated, try restarting game"
                         self.button.disabled = False
+                        self.game.username = None
                 case _:
                     self.game.default_network_event_handler(event)
 

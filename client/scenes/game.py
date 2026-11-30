@@ -1,18 +1,23 @@
 import math
+from copy import deepcopy
 
 from arcade import (
     LBWH, MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, Sprite, SpriteList, Text, color,
     draw_rect_filled, draw_rect_outline,
 )
 from arcade.types import Rect
+from websockets import ConnectionClosed
 
 from client.constants import GAME_HEIGHT, GAME_WIDTH
 from client import scenes
 from client.scenes.game_objects.board import BOARD_HEIGHT, BOARD_WIDTH, Board
 from client.scenes.game_objects.units.unit_sprite import UnitSprite
-from shared.game.constants import BOARD_SIZE_X, BOARD_SIZE_Y
 from shared.game.game_state import GameState
-from shared.game.units.unit import Unit
+from shared.game.player_action import (
+    PlaceBuildingAction, PlaceUnitAction, PreparationAction, SellUnitAction,
+    UpgradeBuildingAction, UpgradeUnitAction,
+)
+from shared.network import DisconnectEvent, ReadyEvent, ReadyResultEvent
 
 
 class GameScene(scenes.Scene):
@@ -33,8 +38,11 @@ class GameScene(scenes.Scene):
             for y in (5, 25)
         ]
         self.selected_slot: Rect | None = None
-        self.game_state = GameState()
+        self.preparation_start = GameState()
+        self.game_state = deepcopy(self.preparation_start)
+        self.player_actions: list[PreparationAction] = []
         self.unit_sprites = SpriteList[UnitSprite]()
+        self.ready_pending = False
 
         buildings_panel = Sprite(
             "client/assets/buildings_panel.png",
@@ -52,6 +60,16 @@ class GameScene(scenes.Scene):
         )
         resource_panel.center_x += buy_menu_sprite.width / 2 + math.ceil(resource_panel.width / 2)
         resource_panel.center_y -= (GAME_HEIGHT - buy_menu_sprite.height) / 2 # Align it to the bottom of the screen
+        self.ready_button = LBWH(resource_panel.center_x - 17, 5, 34, 12)
+        self.ready_label = Text(
+            "Ready", self.ready_button.center_x, self.ready_button.center_y,
+            font_size=6, font_name="Tiny5", anchor_x="center", anchor_y="center",
+        )
+        self.ready_status = Text(
+            "", buy_menu_sprite.center_x + 64, buy_menu_sprite.center_y,
+            font_size=6, font_name="Tiny5", anchor_x="center", anchor_y="center",
+            multiline=True, width=118, align="center",
+        )
 
         board_start_x = GAME_WIDTH / 2 - BOARD_WIDTH / 2
         board_end_y = GAME_HEIGHT - BOARD_HEIGHT
@@ -111,7 +129,81 @@ class GameScene(scenes.Scene):
         self.background.append(buildings_panel)
         self.background.append(resource_panel)
 
+    def _refresh_sprites(self):
+        self.unit_sprites.clear()
+        self.unit_sprites.extend(UnitSprite(unit) for unit in self.game_state.player(0).units)
+
+    def _record_action(self, action: PreparationAction) -> bool:
+        if self.game_state.apply_player_action(0, action) is not None:
+            return False
+        self.player_actions.append(action)
+        self._refresh_sprites()
+        return True
+
+    def _restore_action_prefix(self, count: int):
+        del self.player_actions[count:]
+        self.game_state = deepcopy(self.preparation_start)
+        failure = self.game_state.replay_player_actions(0, self.player_actions)
+        if failure is not None:
+            del self.player_actions[failure[0]:]
+        self._refresh_sprites()
+
+    @staticmethod
+    def _describe_action(action: PreparationAction) -> str:
+        match action:
+            case PlaceUnitAction():
+                return "placed fighter"
+            case SellUnitAction():
+                return "sold fighter"
+            case UpgradeUnitAction():
+                return "upgraded fighter"
+            case PlaceBuildingAction(kind=kind):
+                return f"placed {kind.replace('_', ' ')}"
+            case UpgradeBuildingAction(kind=kind):
+                return f"upgraded {(kind or 'building').replace('_', ' ')}"
+
+    def _submit_ready(self):
+        conn = self.game.conn
+        if conn is None:
+            self.game.attempt_reconnection()
+            return
+        try:
+            conn.send(ReadyEvent(self.player_actions.copy()))
+        except ConnectionClosed:
+            self.game.default_network_event_handler(DisconnectEvent())
+            return
+        self.selected_slot = None
+        self.ready_pending = True
+        self.ready_label.text = "Sending"
+        self.ready_status.text = ""
+
+    def on_update(self, delta_time: float):
+        if self.game.username is None:
+            return
+        conn = self.game.conn
+        if conn is None:
+            self.game.attempt_reconnection()
+            return
+        for event in conn.poll():
+            if isinstance(event, ReadyResultEvent):
+                if not self.ready_pending:
+                    continue
+                self.ready_pending = False
+                if event.invalid_action_index is None:
+                    self.game_state.player(0).ready = True
+                    self.ready_label.text = "Ready!"
+                else:
+                    index = event.invalid_action_index
+                    action = self._describe_action(self.player_actions[index])
+                    self._restore_action_prefix(index)
+                    self.ready_label.text = "Ready"
+                    self.ready_status.text = f"{action}: {event.reason}"
+            else:
+                self.game.default_network_event_handler(event)
+
     def on_mouse_press(self, x: int, y: int, button: int, modifiers: int):
+        if self.ready_pending or self.game_state.player(0).ready:
+            return
         if button == MOUSE_BUTTON_RIGHT:
             self.selected_slot = None
             return
@@ -119,6 +211,9 @@ class GameScene(scenes.Scene):
             return
 
         world_x, world_y, _ = self.camera.unproject((x, y))
+        if self.game.username is not None and self.ready_button.point_in_rect((world_x, world_y)):
+            self._submit_ready()
+            return
         for slot in self.shop_slots:
             if slot.point_in_rect((world_x, world_y)):
                 self.selected_slot = slot
@@ -126,15 +221,8 @@ class GameScene(scenes.Scene):
 
         if self.selected_slot is None:
             return
-        cell_x, cell_y = Board.pos_to_cell(world_x, world_y)
-        if not (0 <= cell_x < BOARD_SIZE_X // 2 and 0 <= cell_y < BOARD_SIZE_Y):
-            return
-        cell = (cell_x, cell_y)
-        if any(sprite.unit.get_board_position() == cell for sprite in self.unit_sprites):
-            return
-
-        self.unit_sprites.append(UnitSprite(Unit(cell, self.game_state)))
-        self.selected_slot = None
+        if self._record_action(PlaceUnitAction(Board.pos_to_cell(world_x, world_y))):
+            self.selected_slot = None
 
     def draw_scene(self):
         self.background.draw(pixelated=True)
@@ -144,3 +232,7 @@ class GameScene(scenes.Scene):
             draw_rect_outline(self.selected_slot, color.WHITE)
         for text in self.unit_shop_text:
             text.draw()
+        if self.game.username is not None:
+            draw_rect_outline(self.ready_button, color.WHITE)
+            self.ready_label.draw()
+            self.ready_status.draw()

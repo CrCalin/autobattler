@@ -1,6 +1,8 @@
 from msgspec import Struct
 from enum import Enum
 
+from shared.game.player_action import PreparationAction
+
 class EventBase(Struct, tag=True):
     pass
 
@@ -32,4 +34,16 @@ class LeaveQueueEvent(EventBase):
 class MatchMadeEvent(EventBase):
     pass
 
-type Event = AuthenticateEvent | AuthenticateResponseEvent | MessageEvent | DisconnectEvent | JoinQueueEvent | LeaveQueueEvent | MatchMadeEvent
+class ReadyEvent(EventBase):
+    actions: list[PreparationAction]
+
+
+class ReadyResultEvent(EventBase):
+    invalid_action_index: int | None = None
+    reason: str = ""
+
+
+type Event = (
+    AuthenticateEvent | AuthenticateResponseEvent | MessageEvent | DisconnectEvent | JoinQueueEvent | 
+    LeaveQueueEvent | MatchMadeEvent | ReadyEvent | ReadyResultEvent
+)

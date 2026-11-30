@@ -12,9 +12,13 @@ class Resource(Enum):
 
 class PlayerState:
     units: list[Unit]
-    resources: dict[Resource, int] = {
-        Resource.GOLD: 0,
-        Resource.WOOD: 0,
-        Resource.IRON: 0,
-        Resource.GEMS: 0,
-    }
+
+    def __init__(self):
+        self.units = []
+        self.resources: dict[Resource, int] = {
+            Resource.GOLD: 0,
+            Resource.WOOD: 0,
+            Resource.IRON: 0,
+            Resource.GEMS: 0,
+        }
+        self.ready = False
