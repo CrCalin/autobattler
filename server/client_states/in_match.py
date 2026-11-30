@@ -1,10 +1,12 @@
+import asyncio
 from copy import deepcopy
 
 from server.client_info import ClientInfo
 from server.client_states.state_base import ClientStateBase, warn_unhandled_event
 from server.network import GameConnection
 from server.server_state import ServerState
-from shared.network import Event, ReadyEvent, ReadyResultEvent
+from shared.game.game_state import GameState
+from shared.network import Event, ReadyEvent, ReadyResultEvent, RoundOutcome, RoundResultEvent
 
 class InMatchState(ClientStateBase):
     async def handle_network(self, event: Event, client_info: ClientInfo, server_state: ServerState, conn: GameConnection) -> ClientStateBase:
@@ -13,6 +15,8 @@ class InMatchState(ClientStateBase):
 
         lobby = server_state.get_lobby(client_info)
         player_index = lobby.players.index(client_info)
+        if event.round_number != lobby.round_number:
+            raise RuntimeError(f"Received Ready for round {event.round_number}, expected {lobby.round_number}")
         if lobby.game_state.player(player_index).ready:
             warn_unhandled_event(event)
             return self
@@ -21,10 +25,30 @@ class InMatchState(ClientStateBase):
         candidate = deepcopy(lobby.game_state)
         failure = candidate.replay_player_actions(player_index, event.actions)
         if failure is not None:
-            await conn.send(ReadyResultEvent(*failure))
+            await conn.send(ReadyResultEvent(*failure, round_number=event.round_number))
             return self
 
         candidate.player(player_index).ready = True
         lobby.game_state = candidate
-        await conn.send(ReadyResultEvent())
+        if not candidate.player(1 - player_index).ready:
+            await conn.send(ReadyResultEvent(round_number=event.round_number))
+            return self
+
+        winner = await asyncio.to_thread(GameState.simulate_combat, candidate)
+        lobby.round_number += 1
+        for index in range(2):
+            candidate.player(index).ready = False
+
+        if winner is None:
+            first_outcome = second_outcome = RoundOutcome.DRAW
+        elif winner == 0:
+            first_outcome, second_outcome = RoundOutcome.WIN, RoundOutcome.LOSS
+        else:
+            first_outcome, second_outcome = RoundOutcome.LOSS, RoundOutcome.WIN
+
+        first_player, second_player = lobby.players
+        await asyncio.gather(
+            first_player.conn.send(RoundResultEvent(event.round_number, first_outcome)),
+            second_player.conn.send(RoundResultEvent(event.round_number, second_outcome)),
+        )
         return self

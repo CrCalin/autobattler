@@ -17,7 +17,7 @@ from shared.game.player_action import (
     PlaceBuildingAction, PlaceUnitAction, PreparationAction, SellUnitAction,
     UpgradeBuildingAction, UpgradeUnitAction,
 )
-from shared.network import DisconnectEvent, ReadyEvent, ReadyResultEvent
+from shared.network import DisconnectEvent, ReadyEvent, ReadyResultEvent, RoundResultEvent
 
 
 class GameScene(scenes.Scene):
@@ -42,6 +42,7 @@ class GameScene(scenes.Scene):
         self.preparation_start = GameState()
         self.game_state = deepcopy(self.preparation_start)
         self.player_actions: list[PreparationAction] = []
+        self.round_number = 1
         self.unit_sprites = SpriteList[UnitSprite]()
         self.ready_pending = False
 
@@ -186,7 +187,7 @@ class GameScene(scenes.Scene):
             self.game.attempt_reconnection()
             return
         try:
-            conn.send(ReadyEvent(self.player_actions.copy()))
+            conn.send(ReadyEvent(self.player_actions.copy(), self.round_number))
         except ConnectionClosed:
             self.game.default_network_event_handler(DisconnectEvent())
             return
@@ -202,19 +203,34 @@ class GameScene(scenes.Scene):
             self.game.attempt_reconnection()
             return
         for event in conn.poll():
+            if isinstance(event, (ReadyResultEvent, RoundResultEvent)) and event.round_number != self.round_number:
+                raise RuntimeError(f"Received result for round {event.round_number}, expected {self.round_number}")
             if isinstance(event, ReadyResultEvent):
                 if not self.ready_pending:
-                    continue
+                    raise RuntimeError("Received a Ready result without a pending submission")
                 self.ready_pending = False
                 if event.invalid_action_index is None:
                     self.game_state.player(0).ready = True
                     self.ready_label.text = "Ready!"
                 else:
                     index = event.invalid_action_index
+                    if not 0 <= index < len(self.player_actions):
+                        raise RuntimeError(f"Server rejected action {index}, which was not submitted")
                     action = self._describe_action(self.player_actions[index])
                     self._restore_action_prefix(index)
                     self.ready_label.text = "Ready"
                     self.ready_status.text = f"{action}: {event.reason}"
+            elif isinstance(event, RoundResultEvent):
+                if not self.ready_pending and not self.game_state.player(0).ready:
+                    raise RuntimeError("Received a round result before submitting Ready")
+                self.round_number += 1
+                self.ready_pending = False
+                self.game_state.player(0).ready = False
+                self.preparation_start = deepcopy(self.game_state)
+                self.player_actions.clear()
+                self._reset_action_selection()
+                self.ready_label.text = "Ready"
+                self.ready_status.text = f"Round {event.round_number}: {event.outcome.value.capitalize()}"
             else:
                 self.game.default_network_event_handler(event)
 
@@ -267,12 +283,10 @@ class GameScene(scenes.Scene):
         for text in self.unit_shop_text:
             text.draw()
         editing = not self.ready_pending and not self.game_state.player(0).ready
-        undo_enabled = bool(self.player_actions) and editing
-        self.undo_label.color = color.WHITE if undo_enabled else color.GRAY
+        self.undo_label.color = color.WHITE if editing and self.player_actions else color.GRAY
         draw_rect_outline(self.undo_button, self.undo_label.color)
         self.undo_label.draw()
-        sell_enabled = bool(self.game_state.player(0).units) and editing
-        self.sell_label.color = color.WHITE if sell_enabled else color.GRAY
+        self.sell_label.color = color.WHITE if editing and self.game_state.player(0).units else color.GRAY
         draw_rect_outline(self.sell_button, color.RED if self.selling else self.sell_label.color)
         self.sell_label.draw()
         if self.game.username is not None:

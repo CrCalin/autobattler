@@ -13,6 +13,7 @@ class Lobby:
     def __init__(self, players: tuple[ClientInfo, ClientInfo]):
         self.players = players
         self.game_state = GameState()
+        self.round_number = 1
 
 
 class ServerState:

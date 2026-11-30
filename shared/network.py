@@ -36,14 +36,27 @@ class MatchMadeEvent(EventBase):
 
 class ReadyEvent(EventBase):
     actions: list[PreparationAction]
+    round_number: int = 1
 
 
 class ReadyResultEvent(EventBase):
     invalid_action_index: int | None = None
     reason: str = ""
+    round_number: int = 1
+
+
+class RoundOutcome(Enum):
+    WIN = "win"
+    LOSS = "loss"
+    DRAW = "draw"
+
+
+class RoundResultEvent(EventBase):
+    round_number: int
+    outcome: RoundOutcome
 
 
 type Event = (
     AuthenticateEvent | AuthenticateResponseEvent | MessageEvent | DisconnectEvent | JoinQueueEvent | 
-    LeaveQueueEvent | MatchMadeEvent | ReadyEvent | ReadyResultEvent
+    LeaveQueueEvent | MatchMadeEvent | ReadyEvent | ReadyResultEvent | RoundResultEvent
 )

@@ -1,4 +1,5 @@
 from collections.abc import Sequence
+from copy import deepcopy
 from math import dist
 from typing import TYPE_CHECKING
 
@@ -7,7 +8,7 @@ if TYPE_CHECKING:
     from .units.unit import Unit
 
 from .board_state import BoardState
-from .constants import BOARD_SIZE_X, BOARD_SIZE_Y
+from .constants import BOARD_SIZE_X, BOARD_SIZE_Y, COMBAT_TICK_LIMIT
 from .player_action import PlaceUnitAction, PreparationAction, SellUnitAction
 
 class GameState:
@@ -84,6 +85,20 @@ class GameState:
         else:
             # This should be unreachable
             raise ValueError("Unit is not owned by any player")
+
+    @staticmethod
+    def simulate_combat(game_state: GameState, tick_limit: int = COMBAT_TICK_LIMIT) -> int | None:
+        combat = deepcopy(game_state)
+        for _ in range(tick_limit):
+            if not combat._player1.units or not combat._player2.units:
+                break
+            combat.tick()
+
+        if combat._player1.units and not combat._player2.units:
+            return 0
+        if combat._player2.units and not combat._player1.units:
+            return 1
+        return None
     
     def tick(self):
         if not self._player1.units or not self._player2.units:
