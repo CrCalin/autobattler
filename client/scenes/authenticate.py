@@ -4,14 +4,13 @@ from arcade.gui import UIAnchorLayout, UIBoxLayout, UIFlatButton, UILabel, UIInp
 import arcade.color
 
 from client.gui.single_line_input import SingleLineInput
-from client.scenes import GameScene
+from client import scenes
 from shared.globals import debug
-from . import Scene, MainMenuScene
 from shared.network import AuthenticateEvent, AuthenticateResponseEvent
 from shared.validation import check_username
 from client.ui_helpers import tree_from_dict
 
-class AuthenticateScene(Scene):
+class AuthenticateScene(scenes.Scene):
     def _init_ui(self):
         anchor = UIAnchorLayout()
         
@@ -98,7 +97,7 @@ class AuthenticateScene(Scene):
             print("REMOVE THIS IN FINAL BUILD")
             return
         if symbol == arcade.key.SPACE:
-            self.game.set_scene(GameScene())
+            self.game.set_scene(scenes.GameScene())
 
     def on_update(self, delta_time: float):
         if self.game.conn is None:
@@ -110,7 +109,7 @@ class AuthenticateScene(Scene):
                 case AuthenticateResponseEvent(response):
                     if response == AuthenticateResponseEvent.Response.OK:
                         # We're logged in!
-                        self.game.set_scene(MainMenuScene())
+                        self.game.set_scene(scenes.MainMenuScene())
                     else:
                         match response:
                             case AuthenticateResponseEvent.Response.USERNAME_IN_USE:

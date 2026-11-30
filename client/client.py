@@ -4,7 +4,7 @@ from websockets import ConnectionClosed
 from websockets.sync.client import connect
 from client.constants import GAME_HEIGHT, GAME_WIDTH, WINDOW_HEIGHT, WINDOW_WIDTH
 from client.network import GameConnection
-from client.scenes import Scene, ConnectScene
+from client import scenes
 from shared.network import Event, MessageEvent, DisconnectEvent
 import shared.globals
 from queue import Queue
@@ -36,9 +36,11 @@ class GameWindow(arcade.Window):
             aspect=GAME_WIDTH / GAME_HEIGHT,
         )
 
-        self.show_view(ConnectScene())
+        self.show_view(scenes.ConnectScene())
 
         self.client_events = Queue[ClientEvent]()
+
+        arcade.load_font("client/assets/Tiny5.ttf")
 
     def connect(self):
         threading.Thread(
@@ -59,12 +61,12 @@ class GameWindow(arcade.Window):
         except ConnectionClosed:
             self.client_events.put(ClientEvent.DISCONNECTED)
 
-    def set_scene(self, scene: Scene):
+    def set_scene(self, scene: scenes.Scene):
         self.show_view(scene)
 
     def attempt_reconnection(self):
         if self.conn is None:
-            self.set_scene(ConnectScene())
+            self.set_scene(scenes.ConnectScene())
 
     def default_network_event_handler(self, event: Event):
         match event:
