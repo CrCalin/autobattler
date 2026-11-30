@@ -65,6 +65,11 @@ class GameScene(scenes.Scene):
             "Ready", self.ready_button.center_x, self.ready_button.center_y,
             font_size=6, font_name="Tiny5", anchor_x="center", anchor_y="center",
         )
+        self.undo_button = LBWH(self.ready_button.left, self.ready_button.top + 4, 34, 12)
+        self.undo_label = Text(
+            "Undo", self.undo_button.center_x, self.undo_button.center_y,
+            font_size=6, font_name="Tiny5", anchor_x="center", anchor_y="center",
+        )
         self.ready_status = Text(
             "", buy_menu_sprite.center_x + 64, buy_menu_sprite.center_y,
             font_size=6, font_name="Tiny5", anchor_x="center", anchor_y="center",
@@ -214,6 +219,12 @@ class GameScene(scenes.Scene):
         if self.game.username is not None and self.ready_button.point_in_rect((world_x, world_y)):
             self._submit_ready()
             return
+        if self.undo_button.point_in_rect((world_x, world_y)):
+            if self.player_actions:
+                self._restore_action_prefix(len(self.player_actions) - 1)
+                self.selected_slot = None
+                self.ready_status.text = ""
+            return
         for slot in self.shop_slots:
             if slot.point_in_rect((world_x, world_y)):
                 self.selected_slot = slot
@@ -232,6 +243,10 @@ class GameScene(scenes.Scene):
             draw_rect_outline(self.selected_slot, color.WHITE)
         for text in self.unit_shop_text:
             text.draw()
+        undo_enabled = bool(self.player_actions) and not self.ready_pending and not self.game_state.player(0).ready
+        self.undo_label.color = color.WHITE if undo_enabled else color.GRAY
+        draw_rect_outline(self.undo_button, self.undo_label.color)
+        self.undo_label.draw()
         if self.game.username is not None:
             draw_rect_outline(self.ready_button, color.WHITE)
             self.ready_label.draw()
