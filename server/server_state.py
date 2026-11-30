@@ -43,11 +43,11 @@ class ServerState:
             self._clients[client1].server_event = ServerEvent.MATCH_MADE
             self._clients[client2].server_event = ServerEvent.MATCH_MADE
             
-            lobby = Game()
+            lobby = GameState()
             self._lobbies[self._clients[client2]] = lobby
             self._lobbies[self._clients[client1]] = lobby
         
-    def get_lobby(self, client: ClientInfo) -> Game:
+    def get_lobby(self, client: ClientInfo) -> GameState:
         return self._lobbies[client]
 
     def remove_from_matchmaking_queue(self, username: str):
