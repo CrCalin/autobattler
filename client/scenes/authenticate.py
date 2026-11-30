@@ -1,5 +1,9 @@
+from functools import partial
+
 from arcade.gui import UIAnchorLayout, UIBoxLayout, UIFlatButton, UILabel, UIInputText
 import arcade.color
+
+from client.gui.single_line_input import SingleLineInput
 from .scene import Scene
 from .main_menu import MainMenuScene
 from shared.network import AuthenticateEvent, AuthenticateResponseEvent
@@ -30,18 +34,20 @@ class AuthenticateScene(Scene):
             font_size=36
         )
 
-        self.username_input = UIInputText(
+        self.username_input = SingleLineInput(
             width=250,
             height=40,
-            font_size=24
+            font_size=24,
+            multiline=False
         )
+        self.username_input.on_submit = partial(self.attempt_login, None)
 
         self.button = UIFlatButton(
             text="Login",
             width=300,
             height=50
         )
-        self.button.push_handlers(on_click=self.attempt_login)
+        self.button.on_click = self.attempt_login
         self.button.disabled = True
 
         self.error_label = UILabel(
@@ -66,7 +72,11 @@ class AuthenticateScene(Scene):
 
         self.ui.add(anchor)
 
-    def attempt_login(self, _):
+    def on_show_view(self):
+        super().on_show_view()
+        self.username_input.activate()
+
+    def attempt_login(self, event):
         print(f"Attempting to login with username: {self.username_input.text}")
 
         if (reason := check_username(self.username_input.text)) != "ok":
