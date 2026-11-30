@@ -1,7 +1,8 @@
 from client.ui_helpers import tree_from_dict
-from shared.network import JoinQueueEvent, LeaveQueueEvent
+from shared.network import JoinQueueEvent, LeaveQueueEvent, MatchMadeEvent
 
 from .scene import Scene
+from .game import GameScene
 import arcade.gui
 from queue import Empty
 
@@ -54,7 +55,11 @@ class MainMenuScene(Scene):
             self.game.attempt_reconnection()
             return
         for event in self.game.conn.poll():
-            self.game.default_network_event_handler(event)
+            match (event):
+                case MatchMadeEvent():
+                    self.game.set_scene(GameScene())
+                case _:
+                    self.game.default_network_event_handler(event)
 
     def _on_queue_button_click(self, _):
         if not self._queueing:

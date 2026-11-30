@@ -5,11 +5,13 @@ from server.network import GameConnection
 from typing import TYPE_CHECKING
 
 from server.server_event import ServerEvent
+from shared.game.game import Game
 from shared.network import MatchMadeEvent
 
 class ServerState:
     _clients: dict[str, ClientInfo] = {}
     _matchmaking_queue: list[str] = []
+    _lobbies: dict[ClientInfo, Game] = {}
 
     def add_client(self, client: ClientInfo):
         if client.username is not None:
@@ -38,10 +40,15 @@ class ServerState:
             client1 = self._matchmaking_queue.pop(0)
             client2 = self._matchmaking_queue.pop(0)
 
-            # TODO: server.make_match
             self._clients[client1].server_event = ServerEvent.MATCH_MADE
             self._clients[client2].server_event = ServerEvent.MATCH_MADE
             
+            lobby = Game()
+            self._lobbies[self._clients[client2]] = lobby
+            self._lobbies[self._clients[client1]] = lobby
+        
+    def get_lobby(self, client: ClientInfo) -> Game:
+        return self._lobbies[client]
 
     def remove_from_matchmaking_queue(self, username: str):
         self._matchmaking_queue.remove(username)
