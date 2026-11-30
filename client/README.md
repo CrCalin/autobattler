@@ -1,3 +1,5 @@
+# Client
+
 `client.py`'s `GameWindow` is the entry point for the client.
 
 The class manages the game window and the persistent data.

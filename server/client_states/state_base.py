@@ -35,4 +35,4 @@ class ClientStateBase:
 
 
 def warn_unhandled_event(event: Event) -> None:
-    print(f"Unhandled event: {event}. A regular client should never send this.")
+    print(f"Unhandled event: {event}. A regular client should never send this event in this context.")
