@@ -1,12 +1,7 @@
-from typing import TYPE_CHECKING
-
 from arcade import Sprite
 
 from client.constants import GAME_HEIGHT, GAME_WIDTH
-if TYPE_CHECKING:
-    from client.scenes.game_objects.units.unit_sprite import UnitSprite
-from shared.game.board_state import BoardState
-from shared.game.units.unit import Unit
+from shared.game.constants import BOARD_SIZE_X, BOARD_SIZE_Y
 
 BOARD_WIDTH = 256
 BOARD_HEIGHT = 192
@@ -15,16 +10,10 @@ BOARD_START_Y = GAME_HEIGHT - BOARD_HEIGHT
 BOARD_END_X = BOARD_START_X + BOARD_WIDTH
 BOARD_END_Y = BOARD_START_Y - BOARD_HEIGHT
 
-BOARD_CELLS_X = 8
-BOARD_CELLS_Y = 6
-
-BOARD_CELLS_SIZE_X = 32
-BOARD_CELLS_SIZE_Y = 32
+BOARD_CELLS_SIZE_X = BOARD_WIDTH / BOARD_SIZE_X
+BOARD_CELLS_SIZE_Y = BOARD_HEIGHT / BOARD_SIZE_Y
 
 class Board(Sprite):
-    _state: BoardState
-    _unit_sprites: dict[Unit, UnitSprite] = {}
-
     def __init__(self):
         super().__init__(
             "client/assets/board.png",
@@ -33,13 +22,18 @@ class Board(Sprite):
             center_y=GAME_HEIGHT / 2,
         )
 
-        self._state = BoardState()
         self.center_y += (GAME_HEIGHT - self.height) / 2 # Align it to the top of the screen
 
     @staticmethod
-    def cell_to_pos(cell_x, cell_y):
-        return BOARD_START_X + cell_x * BOARD_CELLS_SIZE_X, BOARD_START_Y + cell_y * BOARD_CELLS_SIZE_Y
+    def cell_to_pos(cell_x: int, cell_y: int) -> tuple[float, float]:
+        return (
+            BOARD_START_X + (cell_x + 0.5) * BOARD_CELLS_SIZE_X,
+            BOARD_START_Y + (cell_y + 0.5) * BOARD_CELLS_SIZE_Y,
+        )
     
     @staticmethod
-    def pos_to_cell(pos_x, pos_y):
-        return (pos_x - BOARD_START_X) // BOARD_CELLS_SIZE_X, (pos_y - BOARD_START_Y) // BOARD_CELLS_SIZE_Y
+    def pos_to_cell(pos_x: float, pos_y: float) -> tuple[int, int]:
+        return (
+            int((pos_x - BOARD_START_X) // BOARD_CELLS_SIZE_X),
+            int((pos_y - BOARD_START_Y) // BOARD_CELLS_SIZE_Y),
+        )

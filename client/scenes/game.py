@@ -1,11 +1,15 @@
 import math
 
-from arcade import Sprite, SpriteList, Text, color
+from arcade import LBWH, MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, Sprite, SpriteList, Text, color, draw_rect_outline
+from arcade.types import Rect
 
 from client.constants import GAME_HEIGHT, GAME_WIDTH
 from client import scenes
 from client.scenes.game_objects.board import BOARD_HEIGHT, BOARD_WIDTH, Board
+from client.scenes.game_objects.units.unit_sprite import UnitSprite
+from shared.game.constants import BOARD_SIZE_X, BOARD_SIZE_Y
 from shared.game.game_state import GameState
+from shared.game.units.unit import Unit
 
 
 class GameScene(scenes.Scene):
@@ -19,6 +23,15 @@ class GameScene(scenes.Scene):
             center_y=GAME_HEIGHT / 2,
         )
         buy_menu_sprite.center_y -= (GAME_HEIGHT - buy_menu_sprite.height) / 2 # Align it to the bottom of the screen
+        shop_left = buy_menu_sprite.center_x - buy_menu_sprite.width / 2
+        self.shop_slots = [
+            LBWH(shop_left + x, y, 18, 18)
+            for x in (5, 64)
+            for y in (5, 25)
+        ]
+        self.selected_slot: Rect | None = None
+        self.game_state = GameState()
+        self.unit_sprites = SpriteList[UnitSprite]()
 
         buildings_panel = Sprite(
             "client/assets/buildings_panel.png",
@@ -93,8 +106,36 @@ class GameScene(scenes.Scene):
         self.background.append(buy_menu_sprite)
         self.background.append(buildings_panel)
         self.background.append(resource_panel)
-    
+
+    def on_mouse_press(self, x: int, y: int, button: int, modifiers: int):
+        if button == MOUSE_BUTTON_RIGHT:
+            self.selected_slot = None
+            return
+        if button != MOUSE_BUTTON_LEFT:
+            return
+
+        world_x, world_y, _ = self.camera.unproject((x, y))
+        for slot in self.shop_slots:
+            if slot.point_in_rect((world_x, world_y)):
+                self.selected_slot = slot
+                return
+
+        if self.selected_slot is None:
+            return
+        cell_x, cell_y = Board.pos_to_cell(world_x, world_y)
+        if not (0 <= cell_x < BOARD_SIZE_X // 2 and 0 <= cell_y < BOARD_SIZE_Y):
+            return
+        cell = (cell_x, cell_y)
+        if any(sprite.unit.get_board_position() == cell for sprite in self.unit_sprites):
+            return
+
+        self.unit_sprites.append(UnitSprite(Unit(cell, self.game_state)))
+        self.selected_slot = None
+
     def draw_scene(self):
         self.background.draw(pixelated=True)
+        self.unit_sprites.draw(pixelated=True)
+        if self.selected_slot is not None:
+            draw_rect_outline(self.selected_slot, color.WHITE)
         for text in self.unit_shop_text:
             text.draw()
