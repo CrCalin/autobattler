@@ -5,7 +5,7 @@ from server.network import GameConnection
 from typing import TYPE_CHECKING
 
 from server.server_event import ServerEvent
-from shared.game.game import Game
+from shared.game.game_state import Game
 from shared.network import MatchMadeEvent
 
 class ServerState:

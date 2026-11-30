@@ -1,0 +1,2 @@
+BOARD_SIZE_X = 8
+BOARD_SIZE_Y = 6

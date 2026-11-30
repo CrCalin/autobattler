@@ -1,12 +1,11 @@
 from client.ui_helpers import tree_from_dict
 from shared.network import JoinQueueEvent, LeaveQueueEvent, MatchMadeEvent
 
-from .scene import Scene
-from .game import GameScene
+from .. import scenes # this looks insane but i think it's correct
 import arcade.gui
 from queue import Empty
 
-class MainMenuScene(Scene):
+class MainMenuScene(scenes.Scene):
     _queueing: bool = False
 
     def _init_ui(self):
@@ -57,7 +56,7 @@ class MainMenuScene(Scene):
         for event in self.game.conn.poll():
             match (event):
                 case MatchMadeEvent():
-                    self.game.set_scene(GameScene())
+                    self.game.set_scene(scenes.GameScene())
                 case _:
                     self.game.default_network_event_handler(event)
 

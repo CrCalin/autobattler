@@ -1,7 +1,4 @@
 import argparse
-from server.server import run_server
-from client.client import GameWindow
-import arcade
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
@@ -15,9 +12,13 @@ if __name__ == "__main__":
     args = parser.parse_args()
 
     if args.mode == "server":
+        from server.server import run_server
         run_server()
     else:
+        import arcade
+        from client.client import GameWindow
         import pyglet
         pyglet.options["dpi_scaling"] = "real"
+        
         GameWindow()
         arcade.run()

@@ -13,7 +13,7 @@ from client.client_event import ClientEvent
 
 class GameWindow(arcade.Window):
     def __init__(self):
-        super().__init__(WINDOW_WIDTH, WINDOW_HEIGHT, title="Autobattler", resizable=True, center_window=True)
+        super().__init__(WINDOW_WIDTH, WINDOW_HEIGHT, title="Autobattler", resizable=True, center_window=True, antialiasing=False)
         self.conn: GameConnection | None = None
 
         self.username: str | None = None
