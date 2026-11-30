@@ -16,6 +16,7 @@ class ClientStateBase:
         """
         client_info.server_event = None
         return self
+
     async def handle_network(self, event: Event, client_info: ClientInfo, server_state: ServerState, conn: GameConnection) -> ClientStateBase:
         match event:
             case AuthenticateEvent(_):

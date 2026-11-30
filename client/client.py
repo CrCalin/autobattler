@@ -2,22 +2,42 @@ import arcade
 import threading
 from websockets import ConnectionClosed
 from websockets.sync.client import connect
+from client.constants import GAME_HEIGHT, GAME_WIDTH, WINDOW_HEIGHT, WINDOW_WIDTH
 from client.network import GameConnection
 from client.scenes.connect import ConnectScene
+from client.scenes.scene import Scene
 from shared.network import Event, MessageEvent, DisconnectEvent
 import shared.globals
 from queue import Queue
 from client.client_event import ClientEvent
 
+
 class GameWindow(arcade.Window):
     def __init__(self):
-        super().__init__(800, 600, title="Autobattler")
+        super().__init__(WINDOW_WIDTH, WINDOW_HEIGHT, title="Autobattler", resizable=True, center_window=True)
         self.conn: GameConnection | None = None
 
         self.username: str | None = None
 
-        self.current_scene = ConnectScene()
-        self.show_view(self.current_scene)
+        self.camera = arcade.Camera2D(
+            projection=arcade.LBWH(
+                -GAME_WIDTH / 2,
+                -GAME_HEIGHT / 2,
+                GAME_WIDTH,
+                GAME_HEIGHT,
+            ),
+            position=(
+                GAME_WIDTH / 2,
+                GAME_HEIGHT / 2,
+            ),
+        )
+
+        self.camera.match_window(
+            projection=False,
+            aspect=GAME_WIDTH / GAME_HEIGHT,
+        )
+
+        self.show_view(ConnectScene())
 
         self.client_events = Queue[ClientEvent]()
 
@@ -40,11 +60,8 @@ class GameWindow(arcade.Window):
         except ConnectionClosed:
             self.client_events.put(ClientEvent.DISCONNECTED)
 
-    def set_scene(self, scene):
-        if self.current_scene is not None:
-            del self.current_scene
-        self.current_scene = scene
-        self.show_view(self.current_scene)
+    def set_scene(self, scene: Scene):
+        self.show_view(scene)
 
     def attempt_reconnection(self):
         if self.conn is None:
@@ -67,3 +84,7 @@ class GameWindow(arcade.Window):
                 self.attempt_reconnection()
             case _:
                 pass
+
+    def on_resize(self, width, height):
+        super().on_resize(width, height)
+        self.camera.match_window(projection=False, aspect=GAME_WIDTH / GAME_HEIGHT)
