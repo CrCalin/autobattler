@@ -1,4 +1,5 @@
 from collections.abc import Sequence
+from math import dist
 from typing import TYPE_CHECKING
 
 from shared.game.player_state import PlayerState, Resource
@@ -85,4 +86,47 @@ class GameState:
             raise ValueError("Unit is not owned by any player")
     
     def tick(self):
-        pass
+        if not self._player1.units or not self._player2.units:
+            return
+
+        moves: dict[tuple[int, int], list[Unit]] = {}
+        attacks: list[tuple[Unit, Unit]] = []
+        # All units read the same board and health before any actions resolve.
+        for unit in (*self._player1.units, *self._player2.units):
+            action = unit.tick()
+            if isinstance(action, tuple):
+                if action not in moves:
+                    moves[action] = []
+                moves[action].append(unit)
+            elif action is not None:
+                attacks.append((unit, action))
+
+        center = ((BOARD_SIZE_X - 1) / 2, (BOARD_SIZE_Y - 1) / 2)
+
+        def move_priority(unit: Unit) -> tuple[int, float]:
+            # TODO: Compare unit levels after type and before distance once levels exist.
+            return unit.unit_type, dist(unit.get_board_position(), center)
+
+        completed: list[Unit] = []
+        for destination, contenders in moves.items():
+            contenders.sort(key=move_priority, reverse=True)
+            unit = contenders[0]
+            if len(contenders) > 1 and move_priority(unit) == move_priority(contenders[1]):
+                continue
+            unit.move_to(destination)
+            completed.append(unit)
+
+        # Apply each hit separately so armor and minimum damage apply per attack.
+        for attacker, target in attacks:
+            attacker.attack(target)
+            completed.append(attacker)
+
+        for player in (self._player1, self._player2):
+            for unit in player.units.copy():
+                if not unit.alive:
+                    self._board.remove_unit(unit)
+                    player.units.remove(unit)
+
+        for unit in completed:
+            if unit.alive:
+                unit.update_action()

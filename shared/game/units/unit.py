@@ -1,6 +1,7 @@
 from functools import partial
 import math
 from collections import deque
+from enum import IntEnum
 from nt import close
 
 from ..constants import BOARD_SIZE_X, BOARD_SIZE_Y
@@ -9,7 +10,15 @@ from ..game_state import GameState
 
 from .actions import UnitAction
 
+class UnitType(IntEnum):
+    RANGER = 0
+    MAGE = 1
+    FIGHTER = 2
+    TANK = 3
+
 class Unit:
+    # TODO: This will be handled with inheritance in the future
+    unit_type = UnitType.FIGHTER
     _board_position: tuple[int, int]
     def get_board_position(self) -> tuple[int, int]:
         return self._board_position
@@ -40,7 +49,8 @@ class Unit:
         self._board_position = position
         self._game_state = game_state
 
-    def tick(self):
+    def tick(self) -> tuple[int, int] | Unit | None:
+        """Advance the action timer and report any move or attack due this tick."""
         match self._action[0]:
             case UnitAction.IDLE:
                 self.update_action()
@@ -52,22 +62,39 @@ class Unit:
                 elif self._action[2] != 0:
                     self._action = (UnitAction.MOVING, self._action[1], self._action[2] - 1)
                 else:
-                    board.remove_unit(self)
-                    self._board_position = self._action[1]
-                    board.add_unit(self)
-                    self.update_action()
+                    destination = self._action[1]
+                    self._action = (UnitAction.IDLE, None, 0)
+                    return destination
             case UnitAction.ATTACKING:
                 assert isinstance(self._action[1], Unit)
-                if self._action[2] != 0:
+                if not self._action[1].alive:
+                    self.update_action()
+                elif self._action[2] != 0:
                     self._action = (UnitAction.ATTACKING, self._action[1], self._action[2] - 1)
                 else:
-                    self._action[1].take_damage(self._damage)
-                    self.update_action()
+                    target = self._action[1]
+                    self._action = (UnitAction.IDLE, None, 0)
+                    return target
+        return None
+
+    @property
+    def alive(self) -> bool:
+        return self._health > 0
+
+    def move_to(self, destination: tuple[int, int]):
+        board = self._game_state.board
+        board.remove_unit(self)
+        self._board_position = destination
+        board.add_unit(self)
+
+    def attack(self, target: Unit):
+        target.take_damage(self._damage)
 
     def update_action(self):
         self._target = self.find_target()
-        assert self._target is not None
-        if not self.in_range(self._target):
+        if self._target is None:
+            self._action = (UnitAction.IDLE, None, 0)
+        elif not self.in_range(self._target):
             destination = self.pathfind()
             duration = 1 if destination == self._board_position else self._move_speed
             self._action = (UnitAction.MOVING, destination, duration)
@@ -91,7 +118,7 @@ class Unit:
                 # choose the one closest to the middle of the board on the y axis
                 dist1 = math.fabs(closest.get_board_position()[1] - (BOARD_SIZE_Y - 1) / 2)
                 dist2 = math.fabs(unit.get_board_position()[1] - (BOARD_SIZE_Y - 1) / 2)
-                if dist1 < dist2:
+                if (dist2, unit.get_board_position()) < (dist1, closest.get_board_position()):
                     closest = unit
         return closest
         
