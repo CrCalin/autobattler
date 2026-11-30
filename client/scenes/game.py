@@ -38,6 +38,7 @@ class GameScene(scenes.Scene):
             for y in (5, 25)
         ]
         self.selected_slot: Rect | None = None
+        self.selling = False
         self.preparation_start = GameState()
         self.game_state = deepcopy(self.preparation_start)
         self.player_actions: list[PreparationAction] = []
@@ -70,6 +71,11 @@ class GameScene(scenes.Scene):
             "Undo", self.undo_button.center_x, self.undo_button.center_y,
             font_size=6, font_name="Tiny5", anchor_x="center", anchor_y="center",
         )
+        self.sell_button = LBWH(self.undo_button.left, self.undo_button.top + 3, 34, 10)
+        self.sell_label = Text(
+            "Sell", self.sell_button.center_x, self.sell_button.center_y,
+            font_size=6, font_name="Tiny5", anchor_x="center", anchor_y="center",
+        )
         self.ready_status = Text(
             "", buy_menu_sprite.center_x + 64, buy_menu_sprite.center_y,
             font_size=6, font_name="Tiny5", anchor_x="center", anchor_y="center",
@@ -78,6 +84,7 @@ class GameScene(scenes.Scene):
 
         board_start_x = GAME_WIDTH / 2 - BOARD_WIDTH / 2
         board_end_y = GAME_HEIGHT - BOARD_HEIGHT
+        self.player_field = LBWH(board_start_x, board_end_y, BOARD_WIDTH / 2, BOARD_HEIGHT)
         self.enemy_field = LBWH(board.center_x, board_end_y, BOARD_WIDTH / 2, BOARD_HEIGHT)
         self.unit_shop_text = list[Text]()
         self.unit_shop_text.append(Text(
@@ -167,6 +174,12 @@ class GameScene(scenes.Scene):
             case UpgradeBuildingAction(kind=kind):
                 return f"upgraded {(kind or 'building').replace('_', ' ')}"
 
+    def _reset_action_selection(self, *, clear_status: bool = False):
+        self.selected_slot = None
+        self.selling = False
+        if clear_status:
+            self.ready_status.text = ""
+
     def _submit_ready(self):
         conn = self.game.conn
         if conn is None:
@@ -177,10 +190,9 @@ class GameScene(scenes.Scene):
         except ConnectionClosed:
             self.game.default_network_event_handler(DisconnectEvent())
             return
-        self.selected_slot = None
+        self._reset_action_selection(clear_status=True)
         self.ready_pending = True
         self.ready_label.text = "Sending"
-        self.ready_status.text = ""
 
     def on_update(self, delta_time: float):
         if self.game.username is None:
@@ -210,7 +222,7 @@ class GameScene(scenes.Scene):
         if self.ready_pending or self.game_state.player(0).ready:
             return
         if button == MOUSE_BUTTON_RIGHT:
-            self.selected_slot = None
+            self._reset_action_selection()
             return
         if button != MOUSE_BUTTON_LEFT:
             return
@@ -222,18 +234,27 @@ class GameScene(scenes.Scene):
         if self.undo_button.point_in_rect((world_x, world_y)):
             if self.player_actions:
                 self._restore_action_prefix(len(self.player_actions) - 1)
+                self._reset_action_selection(clear_status=True)
+            return
+        if self.sell_button.point_in_rect((world_x, world_y)):
+            if self.game_state.player(0).units:
+                self.selling = not self.selling
                 self.selected_slot = None
-                self.ready_status.text = ""
             return
         for slot in self.shop_slots:
             if slot.point_in_rect((world_x, world_y)):
                 self.selected_slot = slot
+                self.selling = False
                 return
 
+        if self.selling:
+            if self._record_action(SellUnitAction(Board.pos_to_cell(world_x, world_y))):
+                self._reset_action_selection()
+            return
         if self.selected_slot is None:
             return
         if self._record_action(PlaceUnitAction(Board.pos_to_cell(world_x, world_y))):
-            self.selected_slot = None
+            self._reset_action_selection()
 
     def draw_scene(self):
         self.background.draw(pixelated=True)
@@ -241,12 +262,19 @@ class GameScene(scenes.Scene):
         if self.selected_slot is not None:
             draw_rect_filled(self.enemy_field, (255, 0, 0, 80))
             draw_rect_outline(self.selected_slot, color.WHITE)
+        elif self.selling:
+            draw_rect_filled(self.player_field, (255, 0, 0, 80))
         for text in self.unit_shop_text:
             text.draw()
-        undo_enabled = bool(self.player_actions) and not self.ready_pending and not self.game_state.player(0).ready
+        editing = not self.ready_pending and not self.game_state.player(0).ready
+        undo_enabled = bool(self.player_actions) and editing
         self.undo_label.color = color.WHITE if undo_enabled else color.GRAY
         draw_rect_outline(self.undo_button, self.undo_label.color)
         self.undo_label.draw()
+        sell_enabled = bool(self.game_state.player(0).units) and editing
+        self.sell_label.color = color.WHITE if sell_enabled else color.GRAY
+        draw_rect_outline(self.sell_button, color.RED if self.selling else self.sell_label.color)
+        self.sell_label.draw()
         if self.game.username is not None:
             draw_rect_outline(self.ready_button, color.WHITE)
             self.ready_label.draw()
