@@ -1,7 +1,9 @@
+from functools import partial
 import math
+from collections import deque
 from nt import close
 
-from ..constants import BOARD_SIZE_Y
+from ..constants import BOARD_SIZE_X, BOARD_SIZE_Y
 
 from ..game_state import GameState
 
@@ -43,14 +45,19 @@ class Unit:
             case UnitAction.IDLE:
                 self.update_action()
             case UnitAction.MOVING:
-                assert self._action[1] is tuple[int, int]
-                if self._action[2] != 0:
+                assert type(self._action[1]) is tuple
+                board = self._game_state.board
+                if self._action[1] == self._board_position or board.unit_at(self._action[1]) is not None:
+                    self.update_action()
+                elif self._action[2] != 0:
                     self._action = (UnitAction.MOVING, self._action[1], self._action[2] - 1)
                 else:
+                    board.remove_unit(self)
                     self._board_position = self._action[1]
+                    board.add_unit(self)
                     self.update_action()
             case UnitAction.ATTACKING:
-                assert self._action[1] is Unit
+                assert isinstance(self._action[1], Unit)
                 if self._action[2] != 0:
                     self._action = (UnitAction.ATTACKING, self._action[1], self._action[2] - 1)
                 else:
@@ -61,7 +68,9 @@ class Unit:
         self._target = self.find_target()
         assert self._target is not None
         if not self.in_range(self._target):
-            self._action = (UnitAction.MOVING, self.pathfind(), self._move_speed)
+            destination = self.pathfind()
+            duration = 1 if destination == self._board_position else self._move_speed
+            self._action = (UnitAction.MOVING, destination, duration)
         else:
             self._action = (UnitAction.ATTACKING, self._target, self._attack_speed)
 
@@ -90,20 +99,44 @@ class Unit:
         x1, y1 = self._board_position
         x2, y2 = unit.get_board_position()
         # Euclidean distance
-        return ((x1 - x2) ** 2 + (y1 - y2) ** 2) ** 0.5
+        return math.dist((x1, y1), (x2, y2))
 
     def in_range(self, unit: Unit) -> bool:
         return self.distance_to(unit) <= self._range
     
     def pathfind(self) -> tuple[int, int]:
-        """
-        Returns a tuple of (x, y) coordinates, the next step in the path towards the target
-        """
-        # TODO: implement this for real 
-        if self._board_position[1] > 0:
-            return (self._board_position[0], self._board_position[1] - 1)
-        else:
-            return (self._board_position[0], self._board_position[1] + 1)
+        """Find the next step into attack range, or return the current tile to wait."""
+        start = self._board_position
+        if self._target is None or self.in_range(self._target):
+            return start
+
+        board = self._game_state.board
+        target = self._target.get_board_position()
+
+        
+
+        def empty_neighbors(cell: tuple[int, int]) -> list[tuple[int, int]]:
+            x, y = cell
+            neighbors = []
+            for nx, ny in ((x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)):
+                if 0 <= nx < BOARD_SIZE_X and 0 <= ny < BOARD_SIZE_Y and board.unit_at((nx, ny)) is None:
+                    neighbors.append((nx, ny))
+            return neighbors
+
+        neighbors = empty_neighbors(start)
+        visited = {start, *neighbors}
+        queue = deque((cell, cell) for cell in neighbors)
+        while queue:
+            cell, first_step = queue.popleft()
+            if math.dist(cell, target) <= self._range:
+                return first_step
+            for neighbor in empty_neighbors(cell):
+                if neighbor not in visited:
+                    visited.add(neighbor)
+                    queue.append((neighbor, first_step))
+
+        closest = min(neighbors, key=partial(math.dist, target), default=start)
+        return closest if math.dist(closest, target) < math.dist(start, target) else start
     
     def take_damage(self, damage: int):
         damage = max(damage - self._defense, 1)

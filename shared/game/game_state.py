@@ -19,6 +19,10 @@ class GameState:
         self._player1 = PlayerState()
         self._player2 = PlayerState()
 
+    @property
+    def board(self) -> BoardState:
+        return self._board
+
     def player(self, player_index: int) -> PlayerState:
         return (self._player1, self._player2)[player_index]
 
