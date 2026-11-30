@@ -4,8 +4,7 @@ from websockets import ConnectionClosed
 from websockets.sync.client import connect
 from client.constants import GAME_HEIGHT, GAME_WIDTH, WINDOW_HEIGHT, WINDOW_WIDTH
 from client.network import GameConnection
-from client.scenes.connect import ConnectScene
-from client.scenes.scene import Scene
+from client.scenes import Scene, ConnectScene
 from shared.network import Event, MessageEvent, DisconnectEvent
 import shared.globals
 from queue import Queue

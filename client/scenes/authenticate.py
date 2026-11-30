@@ -4,8 +4,9 @@ from arcade.gui import UIAnchorLayout, UIBoxLayout, UIFlatButton, UILabel, UIInp
 import arcade.color
 
 from client.gui.single_line_input import SingleLineInput
-from .scene import Scene
-from .main_menu import MainMenuScene
+from client.scenes import GameScene
+from shared.globals import debug
+from . import Scene, MainMenuScene
 from shared.network import AuthenticateEvent, AuthenticateResponseEvent
 from shared.validation import check_username
 from client.ui_helpers import tree_from_dict
@@ -91,6 +92,13 @@ class AuthenticateScene(Scene):
         self.game.username = self.username_input.text
 
         self.button.disabled = True
+
+    def on_key_press(self, symbol, modifiers): # TODO: REMOVE THIS IN FINAL BUILD
+        if not debug:
+            print("REMOVE THIS IN FINAL BUILD")
+            return
+        if symbol == arcade.key.SPACE:
+            self.game.set_scene(GameScene())
 
     def on_update(self, delta_time: float):
         if self.game.conn is None:
