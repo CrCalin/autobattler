@@ -2,7 +2,7 @@ from msgspec import msgpack
 from queue import Queue, Empty
 from websockets import ConnectionClosedError, ConnectionClosedOK
 from websockets.sync.client import ClientConnection
-from shared.network import Event, DisconnectEvent
+from shared.network import Event, DisconnectEvent, RoundResultEvent
 import shared.utils
 
 class GameConnection:
@@ -19,9 +19,13 @@ class GameConnection:
                 if not isinstance(message, bytes):
                     print("Received non-bytes message")
                     continue
-                self.inbox.put_nowait(self.decoder.decode(message))
+                event = self.decoder.decode(message)
+                self.inbox.put_nowait(event)
                 if shared.utils.debug:
-                    print(f"Received: {self.decoder.decode(message)}")
+                    if isinstance(event, RoundResultEvent):
+                        print(f"Received round {event.round_number} result with {len(event.tick_hashes)} tick hashes")
+                    else:
+                        print(f"Received: {event}")
         finally:
             self.inbox.put_nowait(DisconnectEvent())
 

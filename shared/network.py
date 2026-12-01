@@ -56,7 +56,9 @@ class RoundResultEvent(EventBase):
     outcome: RoundOutcome
     # Player 0's tiles, then player 1's tiles, in server board coordinates.
     formations: tuple[list[tuple[int, int]], list[tuple[int, int]]]
+    resources: dict[str, int] # Resource names and amounts for the receiving player.
     player_index: int
+    tick_hashes: list[bytes]
 
 
 type Event = (

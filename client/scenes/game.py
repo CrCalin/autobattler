@@ -13,11 +13,14 @@ from client import scenes
 from client.scenes.combat_playback import CombatPlayback
 from client.scenes.game_objects.board import BOARD_HEIGHT, BOARD_WIDTH, Board
 from client.scenes.game_objects.units.unit_sprite import UnitSprite
+from shared.game.constants import BOARD_SIZE_X
 from shared.game.game_state import GameState
 from shared.game.player_action import (
     PlaceBuildingAction, PlaceUnitAction, PreparationAction, SellUnitAction,
     UpgradeBuildingAction, UpgradeUnitAction,
 )
+from shared.game.player_state import Resource
+from shared.game.units.unit import Unit
 from shared.network import DisconnectEvent, ReadyEvent, ReadyResultEvent, RoundResultEvent
 
 
@@ -232,17 +235,35 @@ class GameScene(scenes.Scene):
             else:
                 self.game.default_network_event_handler(event)
 
-        if self.playback is not None and self.playback.update(delta_time):
-            result = self.playback.result
-            self.playback = None
-            self.round_number += 1
-            self.ready_pending = False
-            self.game_state.player(0).ready = False
-            self.preparation_start = deepcopy(self.game_state)
-            self.player_actions.clear()
-            self._reset_action_selection()
-            self.ready_label.text = "Ready"
-            self.ready_status.text = f"Round {result.round_number}: {result.outcome.value.capitalize()}"
+        if self.playback is None:
+            return
+        finished = self.playback.update(delta_time)
+        mismatch_tick = self.playback.mismatch_tick
+        if not finished:
+            if mismatch_tick is not None:
+                self.ready_status.text = f"Desync at tick {mismatch_tick}"
+            return
+
+        result = self.playback.result
+        self.playback = None
+        self.round_number += 1
+        self.ready_pending = False
+        self.game_state = GameState()
+        player = self.game_state.player(0)
+        for resource, amount in result.resources.items():
+            player.resources[Resource[resource]] = amount
+        for x, y in result.formations[result.player_index]:
+            if result.player_index == 1:
+                x = BOARD_SIZE_X - 1 - x
+            self.game_state.add_unit(player, Unit((x, y), self.game_state))
+        self.preparation_start = deepcopy(self.game_state)
+        self._refresh_sprites()
+        self.player_actions.clear()
+        self._reset_action_selection()
+        self.ready_label.text = "Ready"
+        self.ready_status.text = f"Round {result.round_number}: {result.outcome.value.capitalize()}"
+        if mismatch_tick is not None:
+            self.ready_status.text += f"\nDesync at tick {mismatch_tick}"
 
     def on_mouse_press(self, x: int, y: int, button: int, modifiers: int):
         if self.ready_pending or self.game_state.player(0).ready:

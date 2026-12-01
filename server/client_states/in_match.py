@@ -34,7 +34,7 @@ class InMatchState(ClientStateBase):
             await conn.send(ReadyResultEvent(round_number=event.round_number))
             return self
 
-        winner = await asyncio.to_thread(GameState.simulate_combat, candidate)
+        winner, tick_hashes = await asyncio.to_thread(GameState.simulate_combat, candidate)
         lobby.round_number += 1
         for index in range(2):
             candidate.player(index).ready = False
@@ -50,9 +50,11 @@ class InMatchState(ClientStateBase):
             [unit.get_board_position() for unit in candidate.player(0).units],
             [unit.get_board_position() for unit in candidate.player(1).units],
         )
+        first_resources = {resource.name: amount for resource, amount in candidate.player(0).resources.items()}
+        second_resources = {resource.name: amount for resource, amount in candidate.player(1).resources.items()}
         first_player, second_player = lobby.players
         await asyncio.gather(
-            first_player.conn.send(RoundResultEvent(event.round_number, first_outcome, formations, 0)),
-            second_player.conn.send(RoundResultEvent(event.round_number, second_outcome, formations, 1)),
+            first_player.conn.send(RoundResultEvent(event.round_number, first_outcome, formations, first_resources, 0, tick_hashes)),
+            second_player.conn.send(RoundResultEvent(event.round_number, second_outcome, formations, second_resources, 1, tick_hashes)),
         )
         return self

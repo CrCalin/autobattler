@@ -57,8 +57,22 @@ class Unit:
     _game_state: GameState
     def __init__(self, position: tuple[int, int], game_state: GameState):
         self._board_position = position
+        self.starting_position = position
         self._game_state = game_state
         self._health = self.MAX_HEALTH
+
+    def combat_state(self) -> dict[str, object]:
+        action, destination, remaining = self._action
+        return {
+            "start": self.starting_position,
+            "position": self._board_position,
+            "type": self.unit_type.name,
+            "health": self._health,
+            "target": self._target.starting_position if self._target is not None else None,
+            "action": action.name,
+            "destination": destination.starting_position if isinstance(destination, Unit) else destination,
+            "remaining": remaining,
+        }
 
     def tick(self) -> tuple[int, int] | Unit | None:
         """Advance the action timer and report any move or attack due this tick."""

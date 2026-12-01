@@ -51,6 +51,7 @@ class CombatPlayback:
 
         self.elapsed = 0.0
         self.ticks = 0
+        self.mismatch_tick: int | None = None
 
         for index, formation in enumerate(result.formations):
             outline = FRIENDLY_OUTLINE if index == result.player_index else ENEMY_OUTLINE
@@ -73,7 +74,10 @@ class CombatPlayback:
     def update(self, delta_time: float) -> bool:
         """Advance playback and report when combat has finished."""
         self.elapsed += delta_time
-        while self._running() and self.elapsed >= (self.ticks + 1) * TIME_PER_TICK:
+        expected_ticks = len(self.result.tick_hashes)
+        while self.ticks < expected_ticks and self.elapsed >= (self.ticks + 1) * TIME_PER_TICK:
+            if self.mismatch_tick is None and not self._running():
+                self.mismatch_tick = self.ticks + 1
             self.ticks += 1
             for attacker, target in self.game_state.tick():
                 start = self._cell_position(attacker.get_board_position())
@@ -83,17 +87,22 @@ class CombatPlayback:
                 if not sprite.unit.alive:
                     sprite.position = self._cell_position(sprite.unit.get_board_position())
                     self.sprites.remove(sprite)
-        if not self._running():
+            if self.mismatch_tick is None and self.game_state.combat_hash() != self.result.tick_hashes[self.ticks - 1]:
+                self.mismatch_tick = self.ticks
+        if self.ticks == expected_ticks:
+            if self.mismatch_tick is None and self._running():
+                self.mismatch_tick = self.ticks + 1
             self.hits.clear()
             return True
         self.hits = [hit for hit in self.hits if self.elapsed - hit.tick * TIME_PER_TICK < HIT_LIFETIME]
         return False
 
     def draw(self):
+        running = self._running()
         fraction = clamp(self.elapsed / TIME_PER_TICK - self.ticks, 0.0, 1.0)
         for sprite in self.sprites:
             x, y = self._cell_position(sprite.unit.get_board_position())
-            movement = sprite.unit.get_movement()
+            movement = sprite.unit.get_movement() if running else None
             if movement is not None:
                 destination, remaining, total = movement
                 target_x, target_y = self._cell_position(destination)

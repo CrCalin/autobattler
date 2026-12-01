@@ -1,7 +1,10 @@
 from collections.abc import Sequence
 from copy import deepcopy
+from hashlib import blake2b
 from math import dist
 from typing import TYPE_CHECKING
+
+from msgspec import msgpack
 
 from shared.game.player_state import PlayerState, Resource
 if TYPE_CHECKING:
@@ -91,19 +94,35 @@ class GameState:
             # This should be unreachable
             raise ValueError("Unit is not owned by any player")
 
+    def combat_hash(self) -> bytes:
+        # Starting tiles identify units even after they move or are removed from the board.
+        players = [
+            [unit.combat_state() for unit in sorted(player.units, key=lambda unit: unit.starting_position)]
+            for player in (self._player1, self._player2)
+        ]
+        board = []
+        for x in range(BOARD_SIZE_X):
+            for y in range(BOARD_SIZE_Y):
+                unit = self._board.unit_at((x, y))
+                board.append(unit.starting_position if unit is not None else None)
+        return blake2b(msgpack.encode([players, board]), digest_size=8).digest()
+
     @staticmethod
-    def simulate_combat(game_state: GameState, tick_limit: int = COMBAT_TICK_LIMIT) -> int | None:
+    def simulate_combat(game_state: GameState, tick_limit: int = COMBAT_TICK_LIMIT) -> tuple[int | None, list[bytes]]:
+        """Return the winner's player index (None for a draw) and one hash per completed tick."""
         combat = deepcopy(game_state)
+        tick_hashes = []
         for _ in range(tick_limit):
             if not combat._player1.units or not combat._player2.units:
                 break
             combat.tick()
+            tick_hashes.append(combat.combat_hash())
 
         if combat._player1.units and not combat._player2.units:
-            return 0
+            return 0, tick_hashes
         if combat._player2.units and not combat._player1.units:
-            return 1
-        return None
+            return 1, tick_hashes
+        return None, tick_hashes
     
     def tick(self) -> list[tuple[Unit, Unit]]:
         """
