@@ -204,8 +204,8 @@ class GameScene(scenes.Scene):
 
         self.background = SpriteList()
         side_center_x = board_start_x / 2
-        self.background.append(Sprite("client/background1.png", center_x=side_center_x, center_y=board.center_y))
-        self.background.append(Sprite("client/background2.png", center_x=GAME_WIDTH - side_center_x, center_y=board.center_y))
+        self.background.append(Sprite("client/assets/background1.png", center_x=side_center_x, center_y=board.center_y))
+        self.background.append(Sprite("client/assets/background2.png", center_x=GAME_WIDTH - side_center_x, center_y=board.center_y))
         building_grid = load_texture("client/assets/building_places.png")
         grid_center_x = grid_margin + building_grid.width / 2
         grid_center_y = board_end_y + 1 + building_grid.height / 2
