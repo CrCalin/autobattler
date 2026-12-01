@@ -15,13 +15,13 @@ from client.scenes.combat_playback import CombatPlayback, ENEMY_OUTLINE, FRIENDL
 from client.scenes.game_objects.board import BOARD_HEIGHT, BOARD_WIDTH, Board
 from client.scenes.game_objects.units.unit_sprite import UnitSprite
 from client.ui_helpers import tree_from_dict
-from shared.game.constants import BOARD_SIZE_X, CASTLE_MAX_HEALTH, GOLD_INCOME_PER_ROUND
+from shared.game.constants import BOARD_SIZE_X, CASTLE_MAX_HEALTH
 from shared.game.game_state import GameState
 from shared.game.player_action import (
     ActionRejection, PlaceBuildingAction, PlaceUnitAction, PreparationAction, SellUnitAction,
     UpgradeBuildingAction, UpgradeUnitAction,
 )
-from shared.game.player_state import Resource
+from shared.game.player_state import BASE_RESOURCE_INCOME, Resource
 from shared.game.units.unit import Unit
 from shared.network import DisconnectEvent, ReadyEvent, ReadyResultEvent, RoundOutcome, RoundResultEvent
 from shared.utils import clamp
@@ -294,6 +294,8 @@ class GameScene(scenes.Scene):
         for resource, amount in result.resources.items():
             player.resources[Resource[resource]] = amount
         for x, y in result.formations[result.player_index]:
+            if (x, y) in result.dismissed_units:
+                continue
             if result.player_index == 1:
                 x = BOARD_SIZE_X - 1 - x
             self.game_state.add_unit(player, Unit((x, y), self.game_state))
@@ -306,6 +308,8 @@ class GameScene(scenes.Scene):
         if result.castle_damage:
             castle = "Enemy castle" if result.outcome is RoundOutcome.WIN else "Your castle"
             self.status.text += f"\n{castle}: -{result.castle_damage} HP"
+        if result.dismissed_units:
+            self.status.text += f"\nUpkeep: {len(result.dismissed_units)} dismissed"
         if mismatch_tick is not None:
             self.status.text += f"\nDesync at tick {mismatch_tick}"
 
@@ -405,8 +409,11 @@ class GameScene(scenes.Scene):
             for slot in self.shop_slots:
                 draw_rect_filled(slot, (32, 32, 32, 150))
         self._draw_castle_health()
-        gold = self.game_state.player(0).resources[Resource.GOLD]
-        self.gold_label.text = f"Gold\n{gold}\nIncome\n{GOLD_INCOME_PER_ROUND:+d}/round"
+        player = self.game_state.player(0)
+        gold = player.resources[Resource.GOLD]
+        net_income = BASE_RESOURCE_INCOME[Resource.GOLD] - player.gold_upkeep
+        sign = "+" if net_income >= 0 else "-"
+        self.gold_label.text = f"Gold ${gold}\n{sign}${abs(net_income)}/round"
         self.gold_label.draw()
         if self.playback is None:
             self.unit_sprites.draw(pixelated=True)

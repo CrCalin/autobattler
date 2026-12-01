@@ -62,6 +62,7 @@ class RoundResultEvent(EventBase):
     castle_damage: int # Damage dealt to the losing castle, or zero on a draw.
     castle_health: int
     enemy_castle_health: int
+    dismissed_units: list[tuple[int, int]] # Receiving player's dismissed units in server board coordinates.
 
 
 type Event = (

@@ -42,7 +42,7 @@ class Unit:
     action[2] is the number of ticks remaining for the action to complete
     """
     COST = 10 # initial cost, in gold
-    UPKEEP = 0 # per turn, in gold
+    UPKEEP = 2 # per turn, in gold
     _target: Unit | None = None
 
     _move_speed = 10

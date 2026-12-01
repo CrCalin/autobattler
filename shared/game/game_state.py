@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 from msgspec import msgpack
 
-from shared.game.player_state import PlayerState, Resource
+from shared.game.player_state import BASE_RESOURCE_INCOME, PlayerState, Resource
 if TYPE_CHECKING:
     from .units.unit import Unit
 
@@ -80,17 +80,42 @@ class GameState:
         player.units.append(unit)
         self._board.add_unit(unit)
 
+    def remove_unit(self, player: PlayerState, unit: Unit):
+        player.units.remove(unit)
+        self._board.remove_unit(unit)
+
     def can_buy(self, player: PlayerState, unit: Unit | type[Unit]) -> bool:
         return player.resources[Resource.GOLD] >= unit.COST
 
     def sell_unit(self, player: PlayerState, unit: Unit) -> bool:
         if unit in player.units:
-            player.units.remove(unit)
-            self._board.remove_unit(unit)
+            self.remove_unit(player, unit)
             player.resources[Resource.GOLD] += unit.COST
             return True
         
         return False
+
+    def settle_round_economy(self, player: PlayerState) -> list[tuple[int, int]]:
+        """Pay income and upkeep, returning the tiles of any dismissed units."""
+        for resource, income in BASE_RESOURCE_INCOME.items():
+            player.resources[resource] += income
+        gold = player.resources[Resource.GOLD]
+        upkeep = player.gold_upkeep
+        dismissed = []
+        # Dismiss the newest recruits first.
+        for unit in reversed(player.units.copy()):
+            if upkeep <= gold:
+                break
+            if unit.UPKEEP == 0:
+                continue
+            self.remove_unit(player, unit)
+            upkeep -= unit.UPKEEP
+            dismissed.append(unit.get_board_position())
+        player.resources[Resource.GOLD] = gold - upkeep
+
+        # TODO: Other resources
+        
+        return dismissed
     
     def enemy_of_unit(self, unit: Unit) -> PlayerState:
         if unit in self._player1.units:

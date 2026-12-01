@@ -19,6 +19,13 @@ STARTING_RESOURCES: dict[Resource, int] = {
     Resource.GEMS: 0,
 }
 
+BASE_RESOURCE_INCOME: dict[Resource, int] = {
+    Resource.GOLD: 10,
+    Resource.WOOD: 0,
+    Resource.IRON: 0,
+    Resource.GEMS: 0,
+}
+
 class PlayerState:
     units: list[Unit]
 
@@ -27,3 +34,7 @@ class PlayerState:
         self.castle_health = CASTLE_MAX_HEALTH
         self.resources = STARTING_RESOURCES.copy()
         self.ready = False
+
+    @property
+    def gold_upkeep(self) -> int:
+        return sum(unit.UPKEEP for unit in self.units)

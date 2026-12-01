@@ -44,16 +44,23 @@ class InMatchState(ClientStateBase):
             return self
 
         combat = await asyncio.to_thread(GameState.simulate_combat, candidate)
+        formations = (
+            [unit.get_board_position() for unit in candidate.player(0).units],
+            [unit.get_board_position() for unit in candidate.player(1).units],
+        )
         winner = combat.winner
         if winner is not None:
             loser = candidate.player(1 - winner)
             loser.castle_health = max(0, loser.castle_health - combat.castle_damage)
+        dismissed: list[list[tuple[int, int]]] = [[], []]
         if candidate.player(0).castle_health == 0 or candidate.player(1).castle_health == 0:
             server_state.finish_match(lobby)
         else:
             lobby.round_number += 1
             for index in range(2):
-                candidate.player(index).ready = False
+                player = candidate.player(index)
+                dismissed[index] = candidate.settle_round_economy(player)
+                player.ready = False
 
         if winner is None:
             first_outcome = second_outcome = RoundOutcome.DRAW
@@ -62,10 +69,6 @@ class InMatchState(ClientStateBase):
         else:
             first_outcome, second_outcome = RoundOutcome.LOSS, RoundOutcome.WIN
 
-        formations = (
-            [unit.get_board_position() for unit in candidate.player(0).units],
-            [unit.get_board_position() for unit in candidate.player(1).units],
-        )
         first_resources = {resource.name: amount for resource, amount in candidate.player(0).resources.items()}
         second_resources = {resource.name: amount for resource, amount in candidate.player(1).resources.items()}
         first_player, second_player = lobby.players
@@ -75,12 +78,14 @@ class InMatchState(ClientStateBase):
                 castle_damage=combat.castle_damage,
                 castle_health=candidate.player(0).castle_health,
                 enemy_castle_health=candidate.player(1).castle_health,
+                dismissed_units=dismissed[0],
             )),
             second_player.conn.send(RoundResultEvent(
                 event.round_number, second_outcome, formations, second_resources, 1, combat.tick_hashes,
                 castle_damage=combat.castle_damage,
                 castle_health=candidate.player(1).castle_health,
                 enemy_castle_health=candidate.player(0).castle_health,
+                dismissed_units=dismissed[1],
             )),
         )
         return self
