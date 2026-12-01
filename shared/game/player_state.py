@@ -22,8 +22,8 @@ STARTING_RESOURCES: dict[Resource, int] = {
 
 BASE_RESOURCE_INCOME: dict[Resource, int] = {
     Resource.GOLD: 10,
-    Resource.WOOD: 0,
-    Resource.IRON: 0,
+    Resource.WOOD: 1,
+    Resource.IRON: 1,
     Resource.GEMS: 0,
 }
 
