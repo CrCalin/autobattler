@@ -46,9 +46,13 @@ class InMatchState(ClientStateBase):
         else:
             first_outcome, second_outcome = RoundOutcome.LOSS, RoundOutcome.WIN
 
+        formations = (
+            [unit.get_board_position() for unit in candidate.player(0).units],
+            [unit.get_board_position() for unit in candidate.player(1).units],
+        )
         first_player, second_player = lobby.players
         await asyncio.gather(
-            first_player.conn.send(RoundResultEvent(event.round_number, first_outcome)),
-            second_player.conn.send(RoundResultEvent(event.round_number, second_outcome)),
+            first_player.conn.send(RoundResultEvent(event.round_number, first_outcome, formations, 0)),
+            second_player.conn.send(RoundResultEvent(event.round_number, second_outcome, formations, 1)),
         )
         return self

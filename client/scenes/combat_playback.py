@@ -1,0 +1,127 @@
+import math
+from dataclasses import dataclass
+from functools import cache
+
+import arcade
+from PIL import Image
+
+from client.scenes.game_objects.board import Board
+from client.scenes.game_objects.units.unit_sprite import UnitSprite
+from shared.game.constants import BOARD_SIZE_X, COMBAT_TICK_LIMIT, COMBAT_TICKS_PER_SECOND
+from shared.game.game_state import GameState
+from shared.game.units.unit import Unit
+from shared.network import RoundResultEvent
+from shared.utils import clamp
+
+
+TIME_PER_TICK = 1 / COMBAT_TICKS_PER_SECOND
+HIT_LIFETIME = 0.4
+ARROW_HEAD_LENGTH = 6
+ARROW_HEAD_HALF_WIDTH = 3
+ARROW_COLOR = (255, 225, 160)
+
+
+# I dont have to deal with shaders yippie
+@cache # this caching is important
+def flash_texture(texture: arcade.Texture) -> arcade.Texture:
+    image = Image.new("RGBA", texture.image.size, "white")
+    image.putalpha(texture.image.convert("RGBA").getchannel("A"))
+    return arcade.Texture(image)
+
+
+@dataclass
+class Hit:
+    tick: int
+    attacker: UnitSprite
+    target: UnitSprite
+    start: tuple[float, float]
+    end: tuple[float, float]
+
+
+class CombatPlayback:
+    def __init__(self, result: RoundResultEvent):
+        self.result = result
+        self.game_state = GameState()
+        self.sprites = arcade.SpriteList[UnitSprite]()
+        self.unit_sprites: dict[Unit, UnitSprite] = {}
+
+        self.hits: list[Hit] = []
+
+        self.elapsed = 0.0
+        self.ticks = 0
+
+        for index, formation in enumerate(result.formations):
+            for cell in formation:
+                unit = Unit(cell, self.game_state)
+                self.game_state.add_unit(self.game_state.player(index), unit)
+                sprite = UnitSprite(unit)
+                self.unit_sprites[unit] = sprite
+                self.sprites.append(sprite)
+
+    def _cell_position(self, cell: tuple[int, int]) -> tuple[float, float]:
+        x, y = cell
+        if self.result.player_index == 1:
+            x = BOARD_SIZE_X - 1 - x
+        return Board.cell_to_pos(x, y)
+
+    def _running(self) -> bool:
+        return self.ticks < COMBAT_TICK_LIMIT and all(self.game_state.player(index).units for index in range(2))
+
+    def update(self, delta_time: float) -> bool:
+        """Advance playback and report when combat has finished."""
+        self.elapsed += delta_time
+        while self._running() and self.elapsed >= (self.ticks + 1) * TIME_PER_TICK:
+            self.ticks += 1
+            for attacker, target in self.game_state.tick():
+                start = self._cell_position(attacker.get_board_position())
+                end = self._cell_position(target.get_board_position())
+                self.hits.append(Hit(self.ticks, self.unit_sprites[attacker], self.unit_sprites[target], start, end))
+            for sprite in tuple(self.sprites):
+                if not sprite.unit.alive:
+                    sprite.position = self._cell_position(sprite.unit.get_board_position())
+                    self.sprites.remove(sprite)
+        if not self._running():
+            self.hits.clear()
+            return True
+        self.hits = [hit for hit in self.hits if self.elapsed - hit.tick * TIME_PER_TICK < HIT_LIFETIME]
+        return False
+
+    def draw(self):
+        fraction = clamp(self.elapsed / TIME_PER_TICK - self.ticks, 0.0, 1.0)
+        for sprite in self.sprites:
+            x, y = self._cell_position(sprite.unit.get_board_position())
+            movement = sprite.unit.realtime_position()
+            if movement is not None:
+                destination, remaining, total = movement
+                target_x, target_y = self._cell_position(destination)
+                # A move commits on the tick after its countdown reaches zero, so we're off by one with "total"
+                progress = (total - remaining + fraction) / (total + 1)
+                x += (target_x - x) * progress # linear interpolation,
+                y += (target_y - y) * progress # based on the progress of the movement
+            sprite.position = (x, y)
+        self.sprites.draw(pixelated=True)
+
+        for hit in self.hits:
+            age = max(0.0, self.elapsed - hit.tick * TIME_PER_TICK)
+            MAX_OPACITY = 255 * 0.8
+            FADE_TIME = 0.07 # the time it takes the expoential decay to reach 1/e * MAX_OPACITY
+                             # higher means slower decay
+            alpha = round(MAX_OPACITY * math.exp(-age / FADE_TIME))
+            attacker = hit.attacker
+            attacker_rect = arcade.XYWH(attacker.center_x, attacker.center_y, attacker.width, attacker.height)
+            arcade.draw_texture_rect(flash_texture(attacker.texture), attacker_rect, color=arcade.color.WHITE, alpha=alpha, pixelated=True)
+            target = hit.target
+            target_rect = arcade.XYWH(target.center_x, target.center_y, target.width, target.height)
+            arcade.draw_texture_rect(flash_texture(target.texture), target_rect, color=arcade.color.RED, alpha=alpha, pixelated=True)
+            self._draw_arrow(hit.start, hit.end, alpha)
+
+    @staticmethod
+    def _draw_arrow(start: tuple[float, float], end: tuple[float, float], alpha: int):
+        x, y = end
+        distance = math.dist(start, end)
+        dx, dy = (x - start[0]) / distance, (y - start[1]) / distance
+        base_x, base_y = x - dx * ARROW_HEAD_LENGTH, y - dy * ARROW_HEAD_LENGTH
+        tint = (*ARROW_COLOR, alpha)
+        arcade.draw_line(*start, base_x, base_y, tint)
+        arcade.draw_triangle_filled(x, y, base_x - dy * ARROW_HEAD_HALF_WIDTH, base_y + dx * ARROW_HEAD_HALF_WIDTH,
+                                    base_x + dy * ARROW_HEAD_HALF_WIDTH, base_y - dx * ARROW_HEAD_HALF_WIDTH, tint) # math i did not do myself (wink wink)

@@ -22,6 +22,12 @@ class Unit:
     _board_position: tuple[int, int]
     def get_board_position(self) -> tuple[int, int]:
         return self._board_position
+
+    def realtime_position(self) -> tuple[tuple[int, int], int, int] | None:
+        action, destination, remaining = self._action
+        if action == UnitAction.MOVING and isinstance(destination, tuple) and destination != self._board_position:
+            return destination, remaining, self._move_speed
+        return None
     
     _action: tuple[UnitAction, None | tuple[int, int] | Unit, int] = (UnitAction.IDLE, None, 0)
     """
@@ -36,7 +42,7 @@ class Unit:
     _target: Unit | None = None
 
     _move_speed = 10
-    _range = 3
+    _range = 1
 
     _attack_speed = 5
     _damage = 5

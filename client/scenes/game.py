@@ -10,6 +10,7 @@ from websockets import ConnectionClosed
 
 from client.constants import GAME_HEIGHT, GAME_WIDTH
 from client import scenes
+from client.scenes.combat_playback import CombatPlayback
 from client.scenes.game_objects.board import BOARD_HEIGHT, BOARD_WIDTH, Board
 from client.scenes.game_objects.units.unit_sprite import UnitSprite
 from shared.game.game_state import GameState
@@ -43,6 +44,7 @@ class GameScene(scenes.Scene):
         self.game_state = deepcopy(self.preparation_start)
         self.player_actions: list[PreparationAction] = []
         self.round_number = 1
+        self.playback: CombatPlayback | None = None
         self.unit_sprites = SpriteList[UnitSprite]()
         self.ready_pending = False
 
@@ -223,16 +225,24 @@ class GameScene(scenes.Scene):
             elif isinstance(event, RoundResultEvent):
                 if not self.ready_pending and not self.game_state.player(0).ready:
                     raise RuntimeError("Received a round result before submitting Ready")
-                self.round_number += 1
-                self.ready_pending = False
-                self.game_state.player(0).ready = False
-                self.preparation_start = deepcopy(self.game_state)
-                self.player_actions.clear()
-                self._reset_action_selection()
-                self.ready_label.text = "Ready"
-                self.ready_status.text = f"Round {event.round_number}: {event.outcome.value.capitalize()}"
+                if self.playback is not None:
+                    raise RuntimeError(f"Received a second result for round {event.round_number}")
+                self.playback = CombatPlayback(event)
+                self.ready_label.text = "Combat"
             else:
                 self.game.default_network_event_handler(event)
+
+        if self.playback is not None and self.playback.update(delta_time):
+            result = self.playback.result
+            self.playback = None
+            self.round_number += 1
+            self.ready_pending = False
+            self.game_state.player(0).ready = False
+            self.preparation_start = deepcopy(self.game_state)
+            self.player_actions.clear()
+            self._reset_action_selection()
+            self.ready_label.text = "Ready"
+            self.ready_status.text = f"Round {result.round_number}: {result.outcome.value.capitalize()}"
 
     def on_mouse_press(self, x: int, y: int, button: int, modifiers: int):
         if self.ready_pending or self.game_state.player(0).ready:
@@ -274,7 +284,10 @@ class GameScene(scenes.Scene):
 
     def draw_scene(self):
         self.background.draw(pixelated=True)
-        self.unit_sprites.draw(pixelated=True)
+        if self.playback is None:
+            self.unit_sprites.draw(pixelated=True)
+        else:
+            self.playback.draw()
         if self.selected_slot is not None:
             draw_rect_filled(self.enemy_field, (255, 0, 0, 80))
             draw_rect_outline(self.selected_slot, color.WHITE)

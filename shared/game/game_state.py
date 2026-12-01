@@ -45,8 +45,11 @@ class GameState:
         if isinstance(action, PlaceUnitAction):
             if unit is not None:
                 return "Tile is occupied"
-            if not self.buy_unit(player, Unit(cell, self)):
+            new_unit = Unit(cell, self)
+            if not self.can_buy(player, new_unit):
                 return "Not enough gold"
+            player.resources[Resource.GOLD] -= new_unit.COST
+            self.add_unit(player, new_unit)
         elif unit is None or not self.sell_unit(player, unit):
             return "No unit to sell"
         return None
@@ -59,14 +62,12 @@ class GameState:
                 return index, reason
         return None
 
-    def buy_unit(self, player: PlayerState, unit: Unit) -> bool:
-        if player.resources[Resource.GOLD] >= unit.COST:
-            player.resources[Resource.GOLD] -= unit.COST
-            player.units.append(unit)
-            self._board.add_unit(unit)
-            return True
-        
-        return False
+    def add_unit(self, player: PlayerState, unit: Unit):
+        player.units.append(unit)
+        self._board.add_unit(unit)
+
+    def can_buy(self, player: PlayerState, unit: Unit) -> bool:
+        return player.resources[Resource.GOLD] >= unit.COST
 
     def sell_unit(self, player: PlayerState, unit: Unit) -> bool:
         if unit in player.units:
@@ -100,9 +101,12 @@ class GameState:
             return 1
         return None
     
-    def tick(self):
+    def tick(self) -> list[tuple[Unit, Unit]]:
+        """
+        Returns a list of who attacked who
+        """
         if not self._player1.units or not self._player2.units:
-            return
+            return []
 
         moves: dict[tuple[int, int], list[Unit]] = {}
         attacks: list[tuple[Unit, Unit]] = []
@@ -145,3 +149,4 @@ class GameState:
         for unit in completed:
             if unit.alive:
                 unit.update_action()
+        return attacks

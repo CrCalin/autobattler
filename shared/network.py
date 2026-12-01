@@ -54,6 +54,8 @@ class RoundOutcome(Enum):
 class RoundResultEvent(EventBase):
     round_number: int
     outcome: RoundOutcome
+    formations: tuple[list[tuple[int, int]], list[tuple[int, int]]]
+    player_index: int
 
 
 type Event = (
