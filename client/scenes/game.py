@@ -21,7 +21,7 @@ from shared.game.player_action import (
     ActionRejection, PlaceBuildingAction, PlaceUnitAction, PreparationAction, SellUnitAction,
     UpgradeBuildingAction, UpgradeUnitAction,
 )
-from shared.game.player_state import BANK_COST, BuildingKind, Resource
+from shared.game.player_state import BANK_COST, BuildingKind, PlayerState, Resource
 from shared.game.units.unit import Unit
 from shared.network import DisconnectEvent, ReadyEvent, ReadyResultEvent, RoundOutcome, RoundResultEvent
 from shared.utils import clamp
@@ -33,21 +33,6 @@ UNAFFORDABLE_SHOP_TINT = (32, 32, 32, 150)
 
 class GameScene(scenes.Scene):
     def _init_game(self):
-        board = Board()
-
-        buy_menu_sprite = Sprite(
-            "client/assets/buy_menu.png",
-            scale=1,
-            center_x=GAME_WIDTH / 2,
-            center_y=GAME_HEIGHT / 2,
-        )
-        buy_menu_sprite.center_y -= (GAME_HEIGHT - buy_menu_sprite.height) / 2 # Align it to the bottom of the screen
-        shop_left = buy_menu_sprite.center_x - buy_menu_sprite.width / 2
-        self.shop_slots = [
-            LBWH(shop_left + x, y, 18, 18)
-            for x in (5, 64)
-            for y in (5, 25)
-        ]
         self.selected_slot: Rect | None = None
         self.selling = False
         self.preparation_start = GameState()
@@ -59,71 +44,14 @@ class GameScene(scenes.Scene):
         self.ready_pending = False
         self.match_finished = False
 
-        buildings_panel = Sprite(
-            "client/assets/buildings_panel.png",
-            scale=1,
-            center_x=0,
-            center_y=GAME_HEIGHT / 2,
-        )
-        buildings_panel.center_x += buildings_panel.width / 2
-        buildings_panel.center_y -= (GAME_HEIGHT - buy_menu_sprite.height) / 2 # Align it to the bottom of the screen
-        self.building_shop_slots = {
-            BuildingKind.BANK: LBWH(5, 25, 18, 18),
-            BuildingKind.LUMBER_MILL: LBWH(5, 5, 18, 18),
-            BuildingKind.MINE: LBWH(42, 25, 18, 18),
-        }
-        self.bank_texture = load_texture("client/assets/bank.png")
-        self.resource_icons = {
-            Resource.GOLD: load_texture("client/assets/coin.png"),
-            Resource.WOOD: load_texture("client/assets/wood.png"),
-            Resource.IRON: load_texture("client/assets/iron.png"),
-            Resource.GEMS: load_texture("client/assets/gem.png"),
-        }
-        # Each price stores its resource, icon rectangle, and amount label.
-        self.bank_prices: list[tuple[Resource, Rect, Text]] = []
-        price_bottom = 31 + (len(BANK_COST) - 1) * 4
-        for index, (resource, amount) in enumerate(BANK_COST.items()):
-            icon = LBWH(25, price_bottom - index * 8, 6, 6)
-            label = Text(
-                f"${amount}", icon.right + 2, icon.center_y,
-                font_size=6, font_name="Tiny5", anchor_y="center",
-            )
-            self.bank_prices.append((resource, icon, label))
-        resource_panel = Sprite(
-            "client/assets/resource_panel.png",
-            scale=1,
-            center_x=GAME_WIDTH / 2,
-            center_y=GAME_HEIGHT / 2,
-        )
-        resource_panel.center_x += buy_menu_sprite.width / 2 + math.ceil(resource_panel.width / 2)
-        resource_panel.center_y -= (GAME_HEIGHT - buy_menu_sprite.height) / 2 # Align it to the bottom of the screen
-        resource_left = resource_panel.center_x - resource_panel.width / 2
-        self.ready_button = LBWH(resource_left + resource_panel.width - 39, 5, 34, 9)
-        self.ready_label = Text(
-            "Ready", self.ready_button.center_x, self.ready_button.center_y,
-            font_size=6, font_name="Tiny5", anchor_x="center", anchor_y="center",
-        )
-        self.undo_button = LBWH(self.ready_button.left, self.ready_button.top + 3, 34, 9)
-        self.undo_label = Text(
-            "Undo", self.undo_button.center_x, self.undo_button.center_y,
-            font_size=6, font_name="Tiny5", anchor_x="center", anchor_y="center",
-        )
-        self.sell_button = LBWH(self.undo_button.left, self.undo_button.top + 3, 34, 9)
-        self.sell_label = Text(
-            "Sell", self.sell_button.center_x, self.sell_button.center_y,
-            font_size=6, font_name="Tiny5", anchor_x="center", anchor_y="center",
-        )
-        self.gold_label = Text(
-            "", resource_left + 5, resource_panel.center_y + resource_panel.height / 2 - 7,
-            color=(255, 220, 140), font_size=6, font_name="Tiny5", anchor_x="left", anchor_y="top",
-            multiline=True, width=int(self.ready_button.left - resource_left) - 9,
-        )
-        self.status = Text(
-            "", resource_panel.center_x, resource_panel.center_y + resource_panel.height / 2 + 8,
-            font_size=6, font_name="Tiny5", anchor_x="center", anchor_y="bottom",
-            multiline=True, width=int(resource_panel.width) - 16, align="center",
-        )
+        self.background = SpriteList()
+        self._init_battlefield()
+        buy_menu_sprite = self._init_unit_shop()
+        self._init_building_shop(buy_menu_sprite)
+        self._init_resource_panel(buy_menu_sprite)
 
+    def _init_battlefield(self):
+        board = Board()
         board_start_x = GAME_WIDTH / 2 - BOARD_WIDTH / 2
         board_end_y = GAME_HEIGHT - BOARD_HEIGHT
         # Castle UI is stored in local display order, friendly then enemy.
@@ -152,6 +80,33 @@ class GameScene(scenes.Scene):
             self.enemy_field.right, board_end_y + 1,
             GAME_WIDTH - self.enemy_field.right, BUILDING_ROWS * BUILDING_SLOT_SIZE,
         )
+
+        side_center_x = board_start_x / 2
+        self.background.append(Sprite("client/assets/background1.png", center_x=side_center_x, center_y=board.center_y))
+        self.background.append(Sprite("client/assets/background2.png", center_x=GAME_WIDTH - side_center_x, center_y=board.center_y))
+        building_grid = load_texture("client/assets/building_places.png")
+        grid_center_x = grid_margin + building_grid.width / 2
+        grid_center_y = board_end_y + 1 + building_grid.height / 2
+        self.background.append(Sprite(building_grid, center_x=grid_center_x, center_y=grid_center_y))
+        self.background.append(Sprite(building_grid, center_x=GAME_WIDTH - grid_center_x, center_y=grid_center_y))
+        self.background.append(board)
+
+    def _init_unit_shop(self) -> Sprite:
+        buy_menu_sprite = Sprite(
+            "client/assets/buy_menu.png",
+            scale=1,
+            center_x=GAME_WIDTH / 2,
+            center_y=GAME_HEIGHT / 2,
+        )
+        buy_menu_sprite.center_y -= (GAME_HEIGHT - buy_menu_sprite.height) / 2 # Align it to the bottom of the screen
+        shop_left = buy_menu_sprite.center_x - buy_menu_sprite.width / 2
+        self.shop_slots = [
+            LBWH(shop_left + x, y, 18, 18)
+            for x in (5, 64)
+            for y in (5, 25)
+        ]
+        board_start_x = self.player_field.left
+        board_end_y = self.player_field.bottom
         self.unit_shop_text = list[Text]()
         unit_price_text = f"Cost: ${Unit.COST}\nUpkeep: ${Unit.UPKEEP}"
         self.unit_shop_text.append(Text(
@@ -202,18 +157,90 @@ class GameScene(scenes.Scene):
         for text in self.unit_shop_text:
             text.label.set_style("margin_bottom", -1)
 
-        self.background = SpriteList()
-        side_center_x = board_start_x / 2
-        self.background.append(Sprite("client/assets/background1.png", center_x=side_center_x, center_y=board.center_y))
-        self.background.append(Sprite("client/assets/background2.png", center_x=GAME_WIDTH - side_center_x, center_y=board.center_y))
-        building_grid = load_texture("client/assets/building_places.png")
-        grid_center_x = grid_margin + building_grid.width / 2
-        grid_center_y = board_end_y + 1 + building_grid.height / 2
-        self.background.append(Sprite(building_grid, center_x=grid_center_x, center_y=grid_center_y))
-        self.background.append(Sprite(building_grid, center_x=GAME_WIDTH - grid_center_x, center_y=grid_center_y))
-        self.background.append(board)
         self.background.append(buy_menu_sprite)
+        return buy_menu_sprite
+
+    def _init_building_shop(self, buy_menu_sprite: Sprite):
+        buildings_panel = Sprite(
+            "client/assets/buildings_panel.png",
+            scale=1,
+            center_x=0,
+            center_y=GAME_HEIGHT / 2,
+        )
+        buildings_panel.center_x += buildings_panel.width / 2
+        buildings_panel.center_y -= (GAME_HEIGHT - buy_menu_sprite.height) / 2 # Align it to the bottom of the screen
+        self.building_shop_slots = {
+            BuildingKind.BANK: LBWH(5, 25, 18, 18),
+            BuildingKind.LUMBER_MILL: LBWH(5, 5, 18, 18),
+            BuildingKind.MINE: LBWH(42, 25, 18, 18),
+        }
+        self.bank_texture = load_texture("client/assets/bank.png")
+        # Each price stores its resource, icon rectangle, and amount label.
+        self.bank_prices: list[tuple[Resource, Rect, Text]] = []
+        price_bottom = 31 + (len(BANK_COST) - 1) * 4
+        for index, (resource, amount) in enumerate(BANK_COST.items()):
+            icon = LBWH(25, price_bottom - index * 8, 6, 6)
+            label = Text(
+                f"${amount}", icon.right + 2, icon.center_y,
+                font_size=6, font_name="Tiny5", anchor_y="center",
+            )
+            self.bank_prices.append((resource, icon, label))
         self.background.append(buildings_panel)
+
+    def _init_resource_panel(self, buy_menu_sprite: Sprite):
+        self.resource_icons = {
+            Resource.GOLD: load_texture("client/assets/coin.png"),
+            Resource.WOOD: load_texture("client/assets/wood.png"),
+            Resource.IRON: load_texture("client/assets/iron.png"),
+            Resource.GEMS: load_texture("client/assets/gem.png"),
+        }
+        resource_panel = Sprite(
+            "client/assets/resource_panel.png",
+            scale=1,
+            center_x=GAME_WIDTH / 2,
+            center_y=GAME_HEIGHT / 2,
+        )
+        resource_panel.center_x += buy_menu_sprite.width / 2 + math.ceil(resource_panel.width / 2)
+        resource_panel.center_y -= (GAME_HEIGHT - buy_menu_sprite.height) / 2 # Align it to the bottom of the screen
+        resource_left = resource_panel.center_x - resource_panel.width / 2
+        self.ready_button = LBWH(resource_left + resource_panel.width - 39, 5, 34, 9)
+        self.ready_label = Text(
+            "Ready", self.ready_button.center_x, self.ready_button.center_y,
+            font_size=6, font_name="Tiny5", anchor_x="center", anchor_y="center",
+        )
+        self.undo_button = LBWH(self.ready_button.left, self.ready_button.top + 3, 34, 9)
+        self.undo_label = Text(
+            "Undo", self.undo_button.center_x, self.undo_button.center_y,
+            font_size=6, font_name="Tiny5", anchor_x="center", anchor_y="center",
+        )
+        self.sell_button = LBWH(self.undo_button.left, self.undo_button.top + 3, 34, 9)
+        self.sell_label = Text(
+            "Sell", self.sell_button.center_x, self.sell_button.center_y,
+            font_size=6, font_name="Tiny5", anchor_x="center", anchor_y="center",
+        )
+        gold_color = (255, 220, 140)
+        balance_left = resource_left + 5
+        self.net_income_label = Text(
+            "", balance_left, 31, color=gold_color, font_size=6, font_name="Tiny5", anchor_y="center",
+        )
+        # Each balance has an icon rectangle and an amount label.
+        self.resource_balances: dict[Resource, tuple[Rect, Text]] = {}
+        for resource, icon in {
+            Resource.GOLD: LBWH(balance_left, 36, 6, 6),
+            Resource.WOOD: LBWH(balance_left, 16, 6, 6),
+            Resource.IRON: LBWH(balance_left, 6, 6, 6),
+            Resource.GEMS: LBWH(42, 11, 6, 6),
+        }.items():
+            label = Text(
+                "", icon.right + 2, icon.center_y, color=gold_color if resource is Resource.GOLD else color.WHITE,
+                font_size=6, font_name="Tiny5", anchor_y="center",
+            )
+            self.resource_balances[resource] = (icon, label)
+        self.status = Text(
+            "", resource_panel.center_x, resource_panel.center_y + resource_panel.height / 2 + 8,
+            font_size=6, font_name="Tiny5", anchor_x="center", anchor_y="bottom",
+            multiline=True, width=int(resource_panel.width) - 16, align="center",
+        )
         self.background.append(resource_panel)
 
     def _refresh_sprites(self):
@@ -483,6 +510,18 @@ class GameScene(scenes.Scene):
                     rect = XYWH(slot.center_x, slot.center_y, BUILDING_ICON_SIZE, BUILDING_ICON_SIZE)
                     draw_texture_rect(self.bank_texture, rect, pixelated=True)
 
+    def _draw_resource_balances(self, player: PlayerState):
+        for resource, (icon, label) in self.resource_balances.items():
+            amount = player.resources[resource]
+            if resource is Resource.GEMS and amount == 0:
+                continue
+            draw_texture_rect(self.resource_icons[resource], icon, pixelated=True)
+            label.text = f"${amount}" if resource is Resource.GOLD else str(amount)
+            label.draw()
+        net_income = player.gold_income - player.gold_upkeep
+        self.net_income_label.text = f"{net_income:+d}/round"
+        self.net_income_label.draw()
+
     def draw_scene(self):
         self.background.draw(pixelated=True)
         player = self.game_state.player(0)
@@ -497,11 +536,7 @@ class GameScene(scenes.Scene):
         for resource, icon, label in self.bank_prices:
             draw_texture_rect(self.resource_icons[resource], icon, pixelated=True)
             label.draw()
-        gold = player.resources[Resource.GOLD]
-        net_income = player.gold_income - player.gold_upkeep
-        sign = "+" if net_income >= 0 else "-"
-        self.gold_label.text = f"Gold ${gold}\n{sign}${abs(net_income)}/round"
-        self.gold_label.draw()
+        self._draw_resource_balances(player)
         if self.playback is None:
             self.unit_sprites.draw(pixelated=True)
         else:
