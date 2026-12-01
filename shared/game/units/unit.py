@@ -46,7 +46,7 @@ class Unit:
     _target: Unit | None = None
 
     _move_speed = 10
-    _range = 1
+    _range = 1.5
 
     _attack_speed = 5
     _damage = 5

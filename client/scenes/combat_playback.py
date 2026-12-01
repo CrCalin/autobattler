@@ -18,7 +18,8 @@ TIME_PER_TICK = 1 / COMBAT_TICKS_PER_SECOND
 HIT_LIFETIME = 0.4
 ARROW_HEAD_LENGTH = 6
 ARROW_HEAD_HALF_WIDTH = 3
-ARROW_COLOR = (255, 225, 160)
+FRIENDLY_OUTLINE = (65, 155, 255)
+ENEMY_OUTLINE = (255, 70, 70)
 
 
 # I dont have to deal with shaders yippie
@@ -51,10 +52,11 @@ class CombatPlayback:
         self.ticks = 0
 
         for index, formation in enumerate(result.formations):
+            outline = FRIENDLY_OUTLINE if index == result.player_index else ENEMY_OUTLINE
             for cell in formation:
                 unit = Unit(cell, self.game_state)
                 self.game_state.add_unit(self.game_state.player(index), unit)
-                sprite = UnitSprite(unit)
+                sprite = UnitSprite(unit, outline)
                 self.unit_sprites[unit] = sprite
                 self.sprites.append(sprite)
 
@@ -109,19 +111,20 @@ class CombatPlayback:
             alpha = round(MAX_OPACITY * math.exp(-age / FADE_TIME))
             attacker = hit.attacker
             attacker_rect = arcade.XYWH(attacker.center_x, attacker.center_y, attacker.width, attacker.height)
-            arcade.draw_texture_rect(flash_texture(attacker.texture), attacker_rect, color=arcade.color.WHITE, alpha=alpha, pixelated=True)
+            arcade.draw_texture_rect(flash_texture(attacker.base_texture), attacker_rect, color=arcade.color.WHITE, alpha=alpha, pixelated=True)
             target = hit.target
             target_rect = arcade.XYWH(target.center_x, target.center_y, target.width, target.height)
-            arcade.draw_texture_rect(flash_texture(target.texture), target_rect, color=arcade.color.RED, alpha=alpha, pixelated=True)
-            self._draw_arrow(hit.start, hit.end, alpha)
+            arcade.draw_texture_rect(flash_texture(target.base_texture), target_rect, color=arcade.color.RED, alpha=alpha, pixelated=True)
+            assert attacker.outline_color is not None
+            self._draw_arrow(hit.start, hit.end, attacker.outline_color, alpha)
 
     @staticmethod
-    def _draw_arrow(start: tuple[float, float], end: tuple[float, float], alpha: int):
+    def _draw_arrow(start: tuple[float, float], end: tuple[float, float], color: tuple[int, int, int], alpha: int):
         x, y = end
         distance = math.dist(start, end)
         dx, dy = (x - start[0]) / distance, (y - start[1]) / distance
         base_x, base_y = x - dx * ARROW_HEAD_LENGTH, y - dy * ARROW_HEAD_LENGTH
-        tint = (*ARROW_COLOR, alpha)
+        tint = (*color, alpha)
         arcade.draw_line(*start, base_x, base_y, tint)
         arcade.draw_triangle_filled(x, y, base_x - dy * ARROW_HEAD_HALF_WIDTH, base_y + dx * ARROW_HEAD_HALF_WIDTH,
                                     base_x + dy * ARROW_HEAD_HALF_WIDTH, base_y - dx * ARROW_HEAD_HALF_WIDTH, tint) # math i did not do myself (wink wink)
