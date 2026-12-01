@@ -12,4 +12,6 @@ The server's networking is AsyncIO, to support multiple clients without creating
 
 Read further in each subfolder's READMEs for more info.
 
+Requires python 3.14+
+
 TODO: Remove all `assert`s, and replace with proper error handling.
