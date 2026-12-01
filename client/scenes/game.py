@@ -111,8 +111,9 @@ class GameScene(scenes.Scene):
         self.player_field = LBWH(board_start_x, board_end_y, BOARD_WIDTH / 2, BOARD_HEIGHT)
         self.enemy_field = LBWH(board.center_x, board_end_y, BOARD_WIDTH / 2, BOARD_HEIGHT)
         self.unit_shop_text = list[Text]()
+        unit_price_text = f"Cost: ${Unit.COST}\nUpkeep: ${Unit.UPKEEP}"
         self.unit_shop_text.append(Text(
-            "Cost: $10\nUpkeep: $2",
+            unit_price_text,
             x=board_start_x + 25, # yes these are hardcoded, no i dont care
             y=board_end_y - 6,
             font_size=6,
@@ -123,7 +124,7 @@ class GameScene(scenes.Scene):
             width=40
         ))
         self.unit_shop_text.append(Text(
-            "Cost: $10\nUpkeep: $3",
+            unit_price_text,
             x=board_start_x + 25, # yes these are hardcoded, no i dont care
             y=board_end_y - 26,
             font_size=6,
@@ -134,7 +135,7 @@ class GameScene(scenes.Scene):
             width=40
         ))
         self.unit_shop_text.append(Text(
-            "Cost: $11\nUpkeep: $2",
+            unit_price_text,
             x=board_start_x + 85, # yes these are hardcoded, no i dont care
             y=board_end_y - 6,
             font_size=6,
@@ -145,7 +146,7 @@ class GameScene(scenes.Scene):
             width=40
         ))
         self.unit_shop_text.append(Text(
-            "Cost: $11\nUpkeep: $3",
+            unit_price_text,
             x=board_start_x + 85, # yes these are hardcoded, no i dont care
             y=board_end_y - 26,
             font_size=6,
@@ -173,8 +174,11 @@ class GameScene(scenes.Scene):
         self.unit_sprites.extend(UnitSprite(unit) for unit in self.game_state.player(0).units)
 
     def _record_action(self, action: PreparationAction) -> bool:
-        if self.game_state.apply_player_action(0, action) is not None:
+        reason = self.game_state.apply_player_action(0, action)
+        if reason is not None:
+            self.status.text = reason.value
             return False
+        self.status.text = ""
         self.player_actions.append(action)
         self._refresh_sprites()
         return True
@@ -240,12 +244,14 @@ class GameScene(scenes.Scene):
                     self.ready_label.text = "Ready!"
                 else:
                     index = event.invalid_action_index
+                    if event.reason is None:
+                        raise RuntimeError(f"Server rejected action {index} without a reason")
                     if not 0 <= index < len(self.player_actions):
                         raise RuntimeError(f"Server rejected action {index}, which was not submitted")
                     action = self._describe_action(self.player_actions[index])
                     self._restore_action_prefix(index)
                     self.ready_label.text = "Ready"
-                    self.status.text = f"{action}: {event.reason}"
+                    self.status.text = f"{action}: {event.reason.value}"
             elif isinstance(event, RoundResultEvent):
                 if not self.ready_pending and not self.game_state.player(0).ready:
                     raise RuntimeError("Received a round result before submitting Ready")

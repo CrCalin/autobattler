@@ -1,7 +1,7 @@
 from msgspec import Struct
 from enum import Enum
 
-from shared.game.player_action import PreparationAction
+from shared.game.player_action import ActionRejection, PreparationAction
 
 class EventBase(Struct, tag=True):
     pass
@@ -41,7 +41,7 @@ class ReadyEvent(EventBase):
 
 class ReadyResultEvent(EventBase):
     invalid_action_index: int | None = None
-    reason: str = ""
+    reason: ActionRejection | None = None
     round_number: int = 1
 
 

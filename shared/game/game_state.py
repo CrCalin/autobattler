@@ -13,7 +13,7 @@ if TYPE_CHECKING:
 
 from .board_state import BoardState
 from .constants import BOARD_SIZE_X, BOARD_SIZE_Y, COMBAT_TICK_LIMIT
-from .player_action import PlaceUnitAction, PreparationAction, SellUnitAction
+from .player_action import ActionRejection, PlaceUnitAction, PreparationAction, SellUnitAction
 
 # A unit contending for a tile and the ticks remaining on its move timer.
 type MoveContender = tuple[Unit, int]
@@ -41,15 +41,15 @@ class GameState:
     def player(self, player_index: int) -> PlayerState:
         return (self._player1, self._player2)[player_index]
 
-    def apply_player_action(self, player_index: int, action: PreparationAction) -> str | None:
+    def apply_player_action(self, player_index: int, action: PreparationAction) -> ActionRejection | None:
         from .units.unit import Unit
 
         if not isinstance(action, (PlaceUnitAction, SellUnitAction)):
-            return "Action unavailable"
+            return ActionRejection.UNAVAILABLE
 
         x, y = action.cell
         if not (0 <= x < BOARD_SIZE_X // 2 and 0 <= y < BOARD_SIZE_Y):
-            return "Tile outside your territory"
+            return ActionRejection.OUTSIDE_TERRITORY
 
         # Both clients view their own territory on the left.
         cell = (x if player_index == 0 else BOARD_SIZE_X - 1 - x, y)
@@ -57,19 +57,19 @@ class GameState:
         unit = self._board.unit_at(cell)
         if isinstance(action, PlaceUnitAction):
             if unit is not None:
-                return "Tile is occupied"
+                return ActionRejection.TILE_OCCUPIED
             new_unit = Unit(cell, self)
             if not self.can_buy(player, new_unit):
-                return "Not enough gold"
+                return ActionRejection.NOT_ENOUGH_GOLD
             player.resources[Resource.GOLD] -= new_unit.COST
             self.add_unit(player, new_unit)
         elif unit is None or not self.sell_unit(player, unit):
-            return "No unit to sell"
+            return ActionRejection.NO_UNIT_TO_SELL
         return None
 
     def replay_player_actions(
         self, player_index: int, actions: Sequence[PreparationAction],
-    ) -> tuple[int, str] | None:
+    ) -> tuple[int, ActionRejection] | None:
         """Return the first rejected action's (zero-based index, reason), or None."""
         for index, action in enumerate(actions):
             if (reason := self.apply_player_action(player_index, action)) is not None:

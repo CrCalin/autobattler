@@ -12,16 +12,18 @@ class Resource(Enum):
     IRON = 2,
     GEMS = 3,
 
+STARTING_RESOURCES: dict[Resource, int] = {
+    Resource.GOLD: 30,
+    Resource.WOOD: 0,
+    Resource.IRON: 0,
+    Resource.GEMS: 0,
+}
+
 class PlayerState:
     units: list[Unit]
 
     def __init__(self):
         self.units = []
         self.castle_health = CASTLE_MAX_HEALTH
-        self.resources: dict[Resource, int] = {
-            Resource.GOLD: 0,
-            Resource.WOOD: 0,
-            Resource.IRON: 0,
-            Resource.GEMS: 0,
-        }
+        self.resources = STARTING_RESOURCES.copy()
         self.ready = False
