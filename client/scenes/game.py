@@ -68,25 +68,25 @@ class GameScene(scenes.Scene):
         )
         resource_panel.center_x += buy_menu_sprite.width / 2 + math.ceil(resource_panel.width / 2)
         resource_panel.center_y -= (GAME_HEIGHT - buy_menu_sprite.height) / 2 # Align it to the bottom of the screen
-        self.ready_button = LBWH(resource_panel.center_x - 17, 5, 34, 12)
+        self.ready_button = LBWH(resource_panel.center_x - 17, 5, 34, 9)
         self.ready_label = Text(
             "Ready", self.ready_button.center_x, self.ready_button.center_y,
             font_size=6, font_name="Tiny5", anchor_x="center", anchor_y="center",
         )
-        self.undo_button = LBWH(self.ready_button.left, self.ready_button.top + 4, 34, 12)
+        self.undo_button = LBWH(self.ready_button.left, self.ready_button.top + 3, 34, 9)
         self.undo_label = Text(
             "Undo", self.undo_button.center_x, self.undo_button.center_y,
             font_size=6, font_name="Tiny5", anchor_x="center", anchor_y="center",
         )
-        self.sell_button = LBWH(self.undo_button.left, self.undo_button.top + 3, 34, 10)
+        self.sell_button = LBWH(self.undo_button.left, self.undo_button.top + 3, 34, 9)
         self.sell_label = Text(
             "Sell", self.sell_button.center_x, self.sell_button.center_y,
             font_size=6, font_name="Tiny5", anchor_x="center", anchor_y="center",
         )
-        self.ready_status = Text(
-            "", buy_menu_sprite.center_x + 64, buy_menu_sprite.center_y,
-            font_size=6, font_name="Tiny5", anchor_x="center", anchor_y="center",
-            multiline=True, width=118, align="center",
+        self.status = Text(
+            "", resource_panel.center_x, resource_panel.center_y + resource_panel.height / 2 + 8,
+            font_size=6, font_name="Tiny5", anchor_x="center", anchor_y="bottom",
+            multiline=True, width=int(resource_panel.width) - 16, align="center",
         )
 
         board_start_x = GAME_WIDTH / 2 - BOARD_WIDTH / 2
@@ -194,7 +194,7 @@ class GameScene(scenes.Scene):
         self.selected_slot = None
         self.selling = False
         if clear_status:
-            self.ready_status.text = ""
+            self.status.text = ""
 
     def _submit_ready(self):
         conn = self.game.conn
@@ -234,7 +234,7 @@ class GameScene(scenes.Scene):
                     action = self._describe_action(self.player_actions[index])
                     self._restore_action_prefix(index)
                     self.ready_label.text = "Ready"
-                    self.ready_status.text = f"{action}: {event.reason}"
+                    self.status.text = f"{action}: {event.reason}"
             elif isinstance(event, RoundResultEvent):
                 if not self.ready_pending and not self.game_state.player(0).ready:
                     raise RuntimeError("Received a round result before submitting Ready")
@@ -251,7 +251,7 @@ class GameScene(scenes.Scene):
         mismatch_tick = self.playback.mismatch_tick
         if not finished:
             if mismatch_tick is not None:
-                self.ready_status.text = f"Desync at tick {mismatch_tick}"
+                self.status.text = f"Desync at tick {mismatch_tick}"
             return
 
         result = self.playback.result
@@ -272,11 +272,11 @@ class GameScene(scenes.Scene):
         self.player_actions.clear()
         self._reset_action_selection()
         self.ready_label.text = "Ready"
-        self.ready_status.text = f"Round {result.round_number}: {result.outcome.value.capitalize()}"
+        self.status.text = f"Round {result.round_number}: {result.outcome.value.capitalize()}"
         if result.castle_damage:
-            self.ready_status.text += f"\nCastle damage: {result.castle_damage}"
+            self.status.text += f"\nCastle damage: {result.castle_damage}"
         if mismatch_tick is not None:
-            self.ready_status.text += f"\nDesync at tick {mismatch_tick}"
+            self.status.text += f"\nDesync at tick {mismatch_tick}"
 
     def on_mouse_press(self, x: int, y: int, button: int, modifiers: int):
         if self.ready_pending or self.game_state.player(0).ready:
@@ -352,4 +352,12 @@ class GameScene(scenes.Scene):
         if self.game.username is not None:
             draw_rect_outline(self.ready_button, color.WHITE)
             self.ready_label.draw()
-            self.ready_status.draw()
+        if self.status.text:
+            width = self.status.width
+            assert width is not None
+            background = LBWH(
+                self.status.x - width / 2 - 4, self.status.y - 4,
+                width + 8, self.status.content_height + 8,
+            )
+            draw_rect_filled(background, (24, 24, 30))
+            self.status.draw()
