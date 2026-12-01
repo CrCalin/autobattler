@@ -4,11 +4,20 @@ from copy import deepcopy
 from server.client_info import ClientInfo
 from server.client_states.state_base import ClientStateBase, warn_unhandled_event
 from server.network import GameConnection
+from server.server_event import ServerEvent
 from server.server_state import ServerState
 from shared.game.game_state import GameState
 from shared.network import Event, ReadyEvent, ReadyResultEvent, RoundOutcome, RoundResultEvent
 
 class InMatchState(ClientStateBase):
+    def handle_server(self, client_info: ClientInfo) -> ClientStateBase:
+        if client_info.server_event == ServerEvent.MATCH_ENDED:
+            from server.client_states.authenticated import AuthenticatedState
+
+            client_info.server_event = None
+            return AuthenticatedState()
+        return super().handle_server(client_info)
+
     async def handle_network(self, event: Event, client_info: ClientInfo, server_state: ServerState, conn: GameConnection) -> ClientStateBase:
         if not isinstance(event, ReadyEvent):
             return await super().handle_network(event, client_info, server_state, conn)
@@ -39,9 +48,12 @@ class InMatchState(ClientStateBase):
         if winner is not None:
             loser = candidate.player(1 - winner)
             loser.castle_health = max(0, loser.castle_health - combat.castle_damage)
-        lobby.round_number += 1
-        for index in range(2):
-            candidate.player(index).ready = False
+        if candidate.player(0).castle_health == 0 or candidate.player(1).castle_health == 0:
+            server_state.finish_match(lobby)
+        else:
+            lobby.round_number += 1
+            for index in range(2):
+                candidate.player(index).ready = False
 
         if winner is None:
             first_outcome = second_outcome = RoundOutcome.DRAW

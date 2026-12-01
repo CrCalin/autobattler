@@ -5,6 +5,7 @@ from arcade import (
     LBWH, MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, Sprite, SpriteList, Text, color,
     draw_rect_filled, draw_rect_outline,
 )
+from arcade.gui import UIAnchorLayout, UIBoxLayout, UIFlatButton, UILabel
 from arcade.types import Rect
 from websockets import ConnectionClosed
 
@@ -13,6 +14,7 @@ from client import scenes
 from client.scenes.combat_playback import CombatPlayback, ENEMY_OUTLINE, FRIENDLY_OUTLINE
 from client.scenes.game_objects.board import BOARD_HEIGHT, BOARD_WIDTH, Board
 from client.scenes.game_objects.units.unit_sprite import UnitSprite
+from client.ui_helpers import tree_from_dict
 from shared.game.constants import BOARD_SIZE_X, CASTLE_MAX_HEALTH
 from shared.game.game_state import GameState
 from shared.game.player_action import (
@@ -51,6 +53,7 @@ class GameScene(scenes.Scene):
         self.playback: CombatPlayback | None = None
         self.unit_sprites = SpriteList[UnitSprite]()
         self.ready_pending = False
+        self.match_finished = False
 
         buildings_panel = Sprite(
             "client/assets/buildings_panel.png",
@@ -213,7 +216,7 @@ class GameScene(scenes.Scene):
         self.ready_label.text = "Sending"
 
     def on_update(self, delta_time: float):
-        if self.game.username is None:
+        if self.match_finished or self.game.username is None:
             return
         conn = self.game.conn
         if conn is None:
@@ -257,6 +260,12 @@ class GameScene(scenes.Scene):
             return
 
         result = self.playback.result
+        if result.castle_health == 0 or result.enemy_castle_health == 0:
+            self.game_state.player(0).castle_health = result.castle_health
+            self.game_state.player(1).castle_health = result.enemy_castle_health
+            self._show_match_result(result.outcome)
+            return
+
         self.playback = None
         self.round_number += 1
         self.ready_pending = False
@@ -284,8 +293,29 @@ class GameScene(scenes.Scene):
         if mismatch_tick is not None:
             self.status.text += f"\nDesync at tick {mismatch_tick}"
 
+    def _show_match_result(self, outcome: RoundOutcome):
+        self.match_finished = True
+        title = "Victory" if outcome is RoundOutcome.WIN else "Defeat"
+        menu_button = UIFlatButton(text="Main Menu", width=180, height=44)
+        menu_button.push_handlers(on_click=self._on_main_menu_click)
+
+        layout = UIBoxLayout(vertical=True, space_between=16)
+        anchor = UIAnchorLayout()
+        tree_from_dict({
+            anchor: {
+                layout: {
+                    UILabel(text=title, font_name="Tiny5", font_size=72): None,
+                    menu_button: None,
+                }
+            }
+        })
+        self.ui.add(anchor)
+
+    def _on_main_menu_click(self, _):
+        self.game.set_scene(scenes.MainMenuScene())
+
     def on_mouse_press(self, x: int, y: int, button: int, modifiers: int):
-        if self.ready_pending or self.game_state.player(0).ready:
+        if self.match_finished or self.ready_pending or self.game_state.player(0).ready:
             return
         if button == MOUSE_BUTTON_RIGHT:
             self._reset_action_selection()
@@ -383,3 +413,5 @@ class GameScene(scenes.Scene):
             )
             draw_rect_filled(background, (24, 24, 30))
             self.status.draw()
+        if self.match_finished:
+            draw_rect_filled(LBWH(0, 0, GAME_WIDTH, GAME_HEIGHT), (0, 0, 0, 185))

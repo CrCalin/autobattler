@@ -61,5 +61,10 @@ class ServerState:
     def get_lobby(self, client: ClientInfo) -> Lobby:
         return self._lobbies[client]
 
+    def finish_match(self, lobby: Lobby):
+        for player in lobby.players:
+            self._lobbies.pop(player, None)
+            player.server_event = ServerEvent.MATCH_ENDED
+
     def remove_from_matchmaking_queue(self, username: str):
         self._matchmaking_queue.remove(username)
