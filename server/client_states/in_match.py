@@ -60,13 +60,15 @@ class InMatchState(ClientStateBase):
         await asyncio.gather(
             first_player.conn.send(RoundResultEvent(
                 event.round_number, first_outcome, formations, first_resources, 0, combat.tick_hashes,
-                castle_damage=combat.castle_damage if winner == 1 else 0,
+                castle_damage=combat.castle_damage,
                 castle_health=candidate.player(0).castle_health,
+                enemy_castle_health=candidate.player(1).castle_health,
             )),
             second_player.conn.send(RoundResultEvent(
                 event.round_number, second_outcome, formations, second_resources, 1, combat.tick_hashes,
-                castle_damage=combat.castle_damage if winner == 0 else 0,
+                castle_damage=combat.castle_damage,
                 castle_health=candidate.player(1).castle_health,
+                enemy_castle_health=candidate.player(0).castle_health,
             )),
         )
         return self

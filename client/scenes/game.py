@@ -10,7 +10,7 @@ from websockets import ConnectionClosed
 
 from client.constants import GAME_HEIGHT, GAME_WIDTH
 from client import scenes
-from client.scenes.combat_playback import CombatPlayback, FRIENDLY_OUTLINE
+from client.scenes.combat_playback import CombatPlayback, ENEMY_OUTLINE, FRIENDLY_OUTLINE
 from client.scenes.game_objects.board import BOARD_HEIGHT, BOARD_WIDTH, Board
 from client.scenes.game_objects.units.unit_sprite import UnitSprite
 from shared.game.constants import BOARD_SIZE_X, CASTLE_MAX_HEALTH
@@ -21,7 +21,7 @@ from shared.game.player_action import (
 )
 from shared.game.player_state import Resource
 from shared.game.units.unit import Unit
-from shared.network import DisconnectEvent, ReadyEvent, ReadyResultEvent, RoundResultEvent
+from shared.network import DisconnectEvent, ReadyEvent, ReadyResultEvent, RoundOutcome, RoundResultEvent
 from shared.utils import clamp
 
 
@@ -91,12 +91,14 @@ class GameScene(scenes.Scene):
 
         board_start_x = GAME_WIDTH / 2 - BOARD_WIDTH / 2
         board_end_y = GAME_HEIGHT - BOARD_HEIGHT
-        self.castle_health_background = LBWH(4, GAME_HEIGHT - 30, board_start_x - 8, 25)
-        self.castle_health_bar = LBWH(8, GAME_HEIGHT - 17, board_start_x - 16, 8)
-        self.castle_health_label = Text(
-            "", self.castle_health_bar.center_x, self.castle_health_bar.bottom - 7,
-            font_size=6, font_name="Tiny5", anchor_x="center", anchor_y="center",
-        )
+        # Castle UI is stored in local display order, friendly then enemy.
+        castle_sides = (0, GAME_WIDTH - board_start_x)
+        self.castle_health_backgrounds = [LBWH(x + 4, GAME_HEIGHT - 30, board_start_x - 8, 25) for x in castle_sides]
+        self.castle_health_bars = [LBWH(x + 8, GAME_HEIGHT - 17, board_start_x - 16, 8) for x in castle_sides]
+        self.castle_health_labels = [
+            Text("", bar.center_x, bar.bottom - 7, font_size=6, font_name="Tiny5", anchor_x="center", anchor_y="center")
+            for bar in self.castle_health_bars
+        ]
         self.player_field = LBWH(board_start_x, board_end_y, BOARD_WIDTH / 2, BOARD_HEIGHT)
         self.enemy_field = LBWH(board.center_x, board_end_y, BOARD_WIDTH / 2, BOARD_HEIGHT)
         self.unit_shop_text = list[Text]()
@@ -260,7 +262,10 @@ class GameScene(scenes.Scene):
         self.ready_pending = False
         self.game_state = GameState()
         player = self.game_state.player(0)
+
         player.castle_health = result.castle_health
+        self.game_state.player(1).castle_health = result.enemy_castle_health
+        
         for resource, amount in result.resources.items():
             player.resources[Resource[resource]] = amount
         for x, y in result.formations[result.player_index]:
@@ -274,7 +279,8 @@ class GameScene(scenes.Scene):
         self.ready_label.text = "Ready"
         self.status.text = f"Round {result.round_number}: {result.outcome.value.capitalize()}"
         if result.castle_damage:
-            self.status.text += f"\nCastle damage: {result.castle_damage}"
+            castle = "Enemy castle" if result.outcome is RoundOutcome.WIN else "Your castle"
+            self.status.text += f"\n{castle}: -{result.castle_damage} HP"
         if mismatch_tick is not None:
             self.status.text += f"\nDesync at tick {mismatch_tick}"
 
@@ -317,18 +323,25 @@ class GameScene(scenes.Scene):
             self._reset_action_selection()
 
     def _draw_castle_health(self):
-        health = self.game_state.player(0).castle_health
+        friendly_health = self.game_state.player(0).castle_health
+        enemy_health = self.game_state.player(1).castle_health
         if self.playback is not None and self.playback.castle_hit_started is not None:
-            health = self.playback.result.castle_health
-        bar = self.castle_health_bar
+            friendly_health = self.playback.result.castle_health
+            enemy_health = self.playback.result.enemy_castle_health
+        self._draw_castle_health_bar(0, friendly_health, FRIENDLY_OUTLINE)
+        self._draw_castle_health_bar(1, enemy_health, ENEMY_OUTLINE)
+
+    def _draw_castle_health_bar(self, index: int, health: int, fill_color: tuple[int, int, int]):
+        bar = self.castle_health_bars[index]
         fill_width = round((bar.width - 2) * clamp(health / CASTLE_MAX_HEALTH, 0.0, 1.0))
-        draw_rect_filled(self.castle_health_background, (24, 24, 30))
+        draw_rect_filled(self.castle_health_backgrounds[index], (24, 24, 30))
         draw_rect_filled(bar, (45, 45, 50))
         if fill_width:
-            draw_rect_filled(LBWH(bar.left + 1, bar.bottom + 1, fill_width, bar.height - 2), FRIENDLY_OUTLINE)
+            draw_rect_filled(LBWH(bar.left + 1, bar.bottom + 1, fill_width, bar.height - 2), fill_color)
         draw_rect_outline(bar, color.LIGHT_GRAY)
-        self.castle_health_label.text = f"Castle {health} / {CASTLE_MAX_HEALTH}"
-        self.castle_health_label.draw()
+        label = self.castle_health_labels[index]
+        label.text = f"Castle {health} / {CASTLE_MAX_HEALTH}"
+        label.draw()
 
     def draw_scene(self):
         self.background.draw(pixelated=True)
@@ -336,7 +349,10 @@ class GameScene(scenes.Scene):
         if self.playback is None:
             self.unit_sprites.draw(pixelated=True)
         else:
-            self.playback.draw((self.enemy_field.left, self.enemy_field.center_y), self.castle_health_bar.center)
+            self.playback.draw(
+                (self.enemy_field.left, self.enemy_field.center_y),
+                self.castle_health_bars[0].center, self.castle_health_bars[1].center,
+            )
         if self.selected_slot is not None:
             draw_rect_filled(self.enemy_field, (255, 0, 0, 80))
             draw_rect_outline(self.selected_slot, color.WHITE)

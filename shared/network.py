@@ -59,8 +59,9 @@ class RoundResultEvent(EventBase):
     resources: dict[str, int] # Resource names and amounts for the receiving player.
     player_index: int
     tick_hashes: list[bytes]
-    castle_damage: int
+    castle_damage: int # Damage dealt to the losing castle, or zero on a draw.
     castle_health: int
+    enemy_castle_health: int
 
 
 type Event = (

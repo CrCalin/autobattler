@@ -10,7 +10,7 @@ from client.scenes.game_objects.units.unit_sprite import UnitSprite
 from shared.game.constants import BOARD_SIZE_X, COMBAT_TICK_LIMIT, COMBAT_TICKS_PER_SECOND
 from shared.game.game_state import GameState
 from shared.game.units.unit import Unit
-from shared.network import RoundResultEvent
+from shared.network import RoundOutcome, RoundResultEvent
 from shared.utils import clamp
 
 
@@ -106,7 +106,7 @@ class CombatPlayback:
         self.hits = [hit for hit in self.hits if self.elapsed - hit.tick * TIME_PER_TICK < HIT_LIFETIME]
         return False
 
-    def draw(self, field_center: tuple[float, float], castle_center: tuple[float, float]):
+    def draw(self, field_center: tuple[float, float], castle_center: tuple[float, float], enemy_castle_center: tuple[float, float]):
         running = self._running() and self.castle_hit_started is None
         fraction = clamp(self.elapsed / TIME_PER_TICK - self.ticks, 0.0, 1.0)
         for sprite in self.sprites:
@@ -149,7 +149,10 @@ class CombatPlayback:
         if self.castle_hit_started is not None:
             age = self.elapsed - self.castle_hit_started
             alpha = round(255 * math.exp(-age / CASTLE_HIT_FADE_TIME))
-            self._draw_arrow(field_center, castle_center, ENEMY_OUTLINE, alpha, line_width=CASTLE_ARROW_WIDTH)
+            if self.result.outcome is RoundOutcome.WIN:
+                self._draw_arrow(field_center, enemy_castle_center, FRIENDLY_OUTLINE, alpha, line_width=CASTLE_ARROW_WIDTH)
+            else:
+                self._draw_arrow(field_center, castle_center, ENEMY_OUTLINE, alpha, line_width=CASTLE_ARROW_WIDTH)
 
     @staticmethod
     def _draw_arrow(start: tuple[float, float], end: tuple[float, float], color: tuple[int, int, int], alpha: int, line_width: float = ARROW_WIDTH):
