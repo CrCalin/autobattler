@@ -10,6 +10,7 @@ from client.scenes.game_objects.board import Board
 from client.scenes.game_objects.units.unit_sprite import UnitSprite
 from shared.game.constants import BOARD_SIZE_X, COMBAT_TICK_LIMIT, COMBAT_TICKS_PER_SECOND
 from shared.game.game_state import GameState
+from shared.game.units import UNIT_TYPES
 from shared.game.units.unit import Unit
 from shared.network import RoundOutcome, RoundResultEvent
 from shared.utils import clamp
@@ -64,8 +65,8 @@ class CombatPlayback:
 
         for index, formation in enumerate(result.formations):
             outline = FRIENDLY_OUTLINE if index == result.player_index else ENEMY_OUTLINE
-            for cell in formation:
-                unit = Unit(cell, self.game_state)
+            for entry in formation:
+                unit = UNIT_TYPES[entry.unit_type](entry.cell, self.game_state)
                 self.game_state.add_unit(self.game_state.player(index), unit)
                 sprite = UnitSprite(unit, outline)
                 self.unit_sprites[unit] = sprite

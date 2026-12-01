@@ -3,6 +3,7 @@ from enum import Enum
 
 from shared.game.building import BuildingKind
 from shared.game.player_action import ActionRejection, PreparationAction
+from shared.game.units.unit import UnitType
 
 class EventBase(Struct, tag=True):
     pass
@@ -52,11 +53,16 @@ class RoundOutcome(Enum):
     DRAW = "draw"
 
 
+class FormationUnit(Struct):
+    cell: tuple[int, int]
+    unit_type: UnitType
+
+
 class RoundResultEvent(EventBase):
     round_number: int
     outcome: RoundOutcome
-    # Player 0's tiles, then player 1's tiles, in server board coordinates.
-    formations: tuple[list[tuple[int, int]], list[tuple[int, int]]]
+    # Player 0's units, then player 1's units, in server board coordinates.
+    formations: tuple[list[FormationUnit], list[FormationUnit]]
     resources: dict[str, int] # Resource names and amounts for the receiving player.
     # Building kinds by slot for player 0, then player 1.
     buildings: tuple[dict[int, BuildingKind], dict[int, BuildingKind]]

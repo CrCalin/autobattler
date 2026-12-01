@@ -1,12 +1,16 @@
+from __future__ import annotations
+
 from functools import partial
 import math
 from collections import deque
 from enum import IntEnum
 from nt import close
+from typing import ClassVar, TYPE_CHECKING
 
 from ..constants import BOARD_SIZE_X, BOARD_SIZE_Y
 
-from ..game_state import GameState
+if TYPE_CHECKING:
+    from ..game_state import GameState
 
 from .actions import UnitAction
 
@@ -17,8 +21,7 @@ class UnitType(IntEnum):
     TANK = 3
 
 class Unit:
-    # TODO: This will be handled with inheritance in the future
-    unit_type = UnitType.FIGHTER
+    unit_type: ClassVar[UnitType]
     _board_position: tuple[int, int]
     def get_board_position(self) -> tuple[int, int]:
         return self._board_position
@@ -41,25 +44,25 @@ class Unit:
 
     action[2] is the number of ticks remaining for the action to complete
     """
-    COST = 10 # initial cost, in gold
-    UPKEEP = 2 # per turn, in gold
+    COST: ClassVar[int]
+    UPKEEP: ClassVar[int]
     _target: Unit | None = None
 
-    _move_speed = 10
-    _range = 1.5
+    _move_speed: int
+    _range: float
 
-    _attack_speed = 5
-    _damage = 5
+    _attack_speed: int
+    _damage: int
 
-    MAX_HEALTH = 100
-    _defense = 0
+    _max_health: int
+    _defense: int
 
     _game_state: GameState
     def __init__(self, position: tuple[int, int], game_state: GameState):
         self._board_position = position
         self.starting_position = position
         self._game_state = game_state
-        self._health = self.MAX_HEALTH
+        self._health = self._max_health
 
     def combat_state(self) -> dict[str, object]:
         action, destination, remaining = self._action
@@ -108,7 +111,7 @@ class Unit:
 
     @property
     def health_fraction(self) -> float:
-        return self._health / self.MAX_HEALTH
+        return self._health / self._max_health
 
     def move_to(self, destination: tuple[int, int]):
         board = self._game_state.board

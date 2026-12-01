@@ -2,6 +2,7 @@ from enum import Enum
 from msgspec import Struct
 
 from .building import BuildingKind
+from .units.unit import UnitType
 
 
 class ActionRejection(Enum):
@@ -21,6 +22,7 @@ class PlayerAction(Struct, tag=True):
 
 class PlaceUnitAction(PlayerAction):
     cell: tuple[int, int]
+    unit_type: UnitType
 
 
 class SellUnitAction(PlayerAction):

@@ -15,6 +15,7 @@ from .board_state import BoardState
 from .building import BUILDING_TYPES
 from .constants import BOARD_SIZE_X, BOARD_SIZE_Y, BUILDING_COLUMNS, BUILDING_ROWS, COMBAT_TICK_LIMIT
 from .player_action import ActionRejection, PlaceBuildingAction, PlaceUnitAction, PreparationAction, SellUnitAction
+from .units import UNIT_TYPES
 
 # A unit contending for a tile and the ticks remaining on its move timer.
 type MoveContender = tuple[Unit, int]
@@ -43,8 +44,6 @@ class GameState:
         return (self._player1, self._player2)[player_index]
 
     def apply_player_action(self, player_index: int, action: PreparationAction) -> ActionRejection | None:
-        from .units.unit import Unit
-
         if isinstance(action, PlaceBuildingAction):
             return self.place_building(self.player(player_index), action)
         if not isinstance(action, (PlaceUnitAction, SellUnitAction)):
@@ -59,11 +58,14 @@ class GameState:
         player = self.player(player_index)
         unit = self._board.unit_at(cell)
         if isinstance(action, PlaceUnitAction):
+            unit_class = UNIT_TYPES.get(action.unit_type)
+            if unit_class is None:
+                return ActionRejection.UNAVAILABLE
             if unit is not None:
                 return ActionRejection.TILE_OCCUPIED
-            new_unit = Unit(cell, self)
-            if not self.can_buy(player, new_unit):
+            if not self.can_buy(player, unit_class):
                 return ActionRejection.NOT_ENOUGH_GOLD
+            new_unit = unit_class(cell, self)
             player.resources[Resource.GOLD] -= new_unit.COST
             self.add_unit(player, new_unit)
         elif unit is None or not self.sell_unit(player, unit):

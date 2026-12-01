@@ -23,7 +23,8 @@ from shared.game.player_action import (
     UpgradeBuildingAction, UpgradeUnitAction,
 )
 from shared.game.player_state import PlayerState, Resource
-from shared.game.units.unit import Unit
+from shared.game.units import UNIT_TYPES
+from shared.game.units.unit import UnitType
 from shared.network import DisconnectEvent, ReadyEvent, ReadyResultEvent, RoundOutcome, RoundResultEvent
 from shared.utils import clamp
 
@@ -101,62 +102,30 @@ class GameScene(scenes.Scene):
         )
         buy_menu_sprite.center_y -= (GAME_HEIGHT - buy_menu_sprite.height) / 2 # Align it to the bottom of the screen
         shop_left = buy_menu_sprite.center_x - buy_menu_sprite.width / 2
-        self.shop_slots = [
-            LBWH(shop_left + x, y, 18, 18)
-            for x in (5, 64)
-            for y in (5, 25)
-        ]
-        board_start_x = self.player_field.left
-        board_end_y = self.player_field.bottom
+        self.shop_slots = {
+            UnitType.FIGHTER: LBWH(shop_left + 5, 25, 18, 18),
+            UnitType.TANK: LBWH(shop_left + 5, 5, 18, 18),
+            UnitType.MAGE: LBWH(shop_left + 64, 25, 18, 18),
+            UnitType.RANGER: LBWH(shop_left + 64, 5, 18, 18),
+        }
         self.unit_shop_text = list[Text]()
-        unit_price_text = f"Cost: ${Unit.COST}\nUpkeep: ${Unit.UPKEEP}"
-        self.unit_shop_text.append(Text(
-            unit_price_text,
-            x=board_start_x + 25, # yes these are hardcoded, no i dont care
-            y=board_end_y - 6,
-            font_size=6,
-            font_name="Tiny5",
-            anchor_x="left",
-            anchor_y="top",
-            multiline=True,
-            width=40
-        ))
-        self.unit_shop_text.append(Text(
-            unit_price_text,
-            x=board_start_x + 25, # yes these are hardcoded, no i dont care
-            y=board_end_y - 26,
-            font_size=6,
-            font_name="Tiny5",
-            anchor_x="left",
-            anchor_y="top",
-            multiline=True,
-            width=40
-        ))
-        self.unit_shop_text.append(Text(
-            unit_price_text,
-            x=board_start_x + 85, # yes these are hardcoded, no i dont care
-            y=board_end_y - 6,
-            font_size=6,
-            font_name="Tiny5",
-            anchor_x="left",
-            anchor_y="top",
-            multiline=True,
-            width=40
-        ))
-        self.unit_shop_text.append(Text(
-            unit_price_text,
-            x=board_start_x + 85, # yes these are hardcoded, no i dont care
-            y=board_end_y - 26,
-            font_size=6,
-            font_name="Tiny5",
-            anchor_x="left",
-            anchor_y="top",
-            multiline=True,
-            width=40
-        ))
-
-        for text in self.unit_shop_text:
+        for unit_type, slot in self.shop_slots.items():
+            unit_class = UNIT_TYPES.get(unit_type)
+            if unit_class is None:
+                continue
+            text = Text(
+                f"Cost: ${unit_class.COST}\nUpkeep: ${unit_class.UPKEEP}",
+                x=slot.left + 20, # yes these are hardcoded, no i dont care
+                y=slot.top - 1,
+                font_size=6,
+                font_name="Tiny5",
+                anchor_x="left",
+                anchor_y="top",
+                multiline=True,
+                width=40
+            )
             text.label.set_style("margin_bottom", -1)
+            self.unit_shop_text.append(text)
 
         self.background.append(buy_menu_sprite)
         return buy_menu_sprite
@@ -270,8 +239,8 @@ class GameScene(scenes.Scene):
     @staticmethod
     def _describe_action(action: PreparationAction) -> str:
         match action:
-            case PlaceUnitAction():
-                return "placed fighter"
+            case PlaceUnitAction(unit_type=unit_type):
+                return f"placed {unit_type.name.lower()}"
             case SellUnitAction():
                 return "sold fighter"
             case UpgradeUnitAction():
@@ -372,12 +341,13 @@ class GameScene(scenes.Scene):
         
         for resource, amount in result.resources.items():
             player.resources[Resource[resource]] = amount
-        for x, y in result.formations[result.player_index]:
-            if (x, y) in result.dismissed_units:
+        for entry in result.formations[result.player_index]:
+            if entry.cell in result.dismissed_units:
                 continue
+            x, y = entry.cell
             if result.player_index == 1:
                 x = BOARD_SIZE_X - 1 - x
-            self.game_state.add_unit(player, Unit((x, y), self.game_state))
+            self.game_state.add_unit(player, UNIT_TYPES[entry.unit_type]((x, y), self.game_state))
         self.preparation_start = deepcopy(self.game_state)
         self._refresh_sprites()
         self.player_actions.clear()
@@ -447,9 +417,13 @@ class GameScene(scenes.Scene):
                 self.selected_slot = slot
                 self.selling = False
                 return
-        for slot in self.shop_slots:
+        for unit_type, slot in self.shop_slots.items():
             if slot.point_in_rect((world_x, world_y)):
-                if not self.game_state.can_buy(self.game_state.player(0), Unit):
+                unit_class = UNIT_TYPES.get(unit_type)
+                if unit_class is None:
+                    self._show_action_rejection(ActionRejection.UNAVAILABLE)
+                    return
+                if not self.game_state.can_buy(self.game_state.player(0), unit_class):
                     self._show_action_rejection(ActionRejection.NOT_ENOUGH_GOLD)
                     return
                 self.selected_slot = slot
@@ -469,8 +443,11 @@ class GameScene(scenes.Scene):
                         self._reset_action_selection()
                     return
             return
-        if self._record_action(PlaceUnitAction(Board.pos_to_cell(world_x, world_y))):
-            self._reset_action_selection()
+        for unit_type, slot in self.shop_slots.items():
+            if self.selected_slot == slot:
+                if self._record_action(PlaceUnitAction(Board.pos_to_cell(world_x, world_y), unit_type)):
+                    self._reset_action_selection()
+                return
 
     def _draw_castle_health(self):
         friendly_health = self.game_state.player(0).castle_health
@@ -528,8 +505,9 @@ class GameScene(scenes.Scene):
     def draw_scene(self):
         self.background.draw(pixelated=True)
         player = self.game_state.player(0)
-        if not self.game_state.can_buy(player, Unit):
-            for slot in self.shop_slots:
+        for unit_type, slot in self.shop_slots.items():
+            unit_class = UNIT_TYPES.get(unit_type)
+            if unit_class is None or not self.game_state.can_buy(player, unit_class):
                 draw_rect_filled(slot, UNAFFORDABLE_SHOP_TINT)
         self._draw_castle_health()
         self._draw_buildings()

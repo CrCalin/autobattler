@@ -18,7 +18,7 @@ class UnitSprite(Sprite):
     def __init__(self, unit: Unit, outline_color: tuple[int, int, int] | None = None):
         x, y = Board.cell_to_pos(*unit.get_board_position())
         super().__init__(
-            "client/assets/fighter.png",
+            f"client/assets/{unit.unit_type.name.lower()}.png",
             scale=1.5,
             center_x=x,
             center_y=y,

@@ -7,7 +7,7 @@ from server.network import GameConnection
 from server.server_event import ServerEvent
 from server.server_state import ServerState
 from shared.game.game_state import GameState
-from shared.network import Event, ReadyEvent, ReadyResultEvent, RoundOutcome, RoundResultEvent
+from shared.network import Event, FormationUnit, ReadyEvent, ReadyResultEvent, RoundOutcome, RoundResultEvent
 
 class InMatchState(ClientStateBase):
     def handle_server(self, client_info: ClientInfo) -> ClientStateBase:
@@ -45,8 +45,8 @@ class InMatchState(ClientStateBase):
 
         combat = await asyncio.to_thread(GameState.simulate_combat, candidate)
         formations = (
-            [unit.get_board_position() for unit in candidate.player(0).units],
-            [unit.get_board_position() for unit in candidate.player(1).units],
+            [FormationUnit(unit.get_board_position(), unit.unit_type) for unit in candidate.player(0).units],
+            [FormationUnit(unit.get_board_position(), unit.unit_type) for unit in candidate.player(1).units],
         )
         winner = combat.winner
         if winner is not None:
