@@ -318,6 +318,8 @@ class GameScene(scenes.Scene):
 
     def _draw_castle_health(self):
         health = self.game_state.player(0).castle_health
+        if self.playback is not None and self.playback.castle_hit_started is not None:
+            health = self.playback.result.castle_health
         bar = self.castle_health_bar
         fill_width = round((bar.width - 2) * clamp(health / CASTLE_MAX_HEALTH, 0.0, 1.0))
         draw_rect_filled(self.castle_health_background, (24, 24, 30))
@@ -334,7 +336,7 @@ class GameScene(scenes.Scene):
         if self.playback is None:
             self.unit_sprites.draw(pixelated=True)
         else:
-            self.playback.draw()
+            self.playback.draw((self.enemy_field.left, self.enemy_field.center_y), self.castle_health_bar.center)
         if self.selected_slot is not None:
             draw_rect_filled(self.enemy_field, (255, 0, 0, 80))
             draw_rect_outline(self.selected_slot, color.WHITE)

@@ -16,6 +16,10 @@ from shared.utils import clamp
 
 TIME_PER_TICK = 1 / COMBAT_TICKS_PER_SECOND
 HIT_LIFETIME = 0.4
+CASTLE_HIT_LIFETIME = 1
+CASTLE_HIT_FADE_TIME = 0.5
+CASTLE_ARROW_WIDTH = 3
+ARROW_WIDTH = 1
 ARROW_HEAD_LENGTH = 6
 ARROW_HEAD_HALF_WIDTH = 3
 FRIENDLY_OUTLINE = (65, 155, 255)
@@ -52,6 +56,7 @@ class CombatPlayback:
         self.elapsed = 0.0
         self.ticks = 0
         self.mismatch_tick: int | None = None
+        self.castle_hit_started: float | None = None
 
         for index, formation in enumerate(result.formations):
             outline = FRIENDLY_OUTLINE if index == result.player_index else ENEMY_OUTLINE
@@ -72,7 +77,7 @@ class CombatPlayback:
         return self.ticks < COMBAT_TICK_LIMIT and all(self.game_state.player(index).units for index in range(2))
 
     def update(self, delta_time: float) -> bool:
-        """Advance playback and report when combat has finished."""
+        """Advance playback and report when combat and the castle hit have finished."""
         self.elapsed += delta_time
         expected_ticks = len(self.result.tick_hashes)
         while self.ticks < expected_ticks and self.elapsed >= (self.ticks + 1) * TIME_PER_TICK:
@@ -93,12 +98,16 @@ class CombatPlayback:
             if self.mismatch_tick is None and self._running():
                 self.mismatch_tick = self.ticks + 1
             self.hits.clear()
-            return True
+            if not self.result.castle_damage:
+                return True
+            if self.castle_hit_started is None:
+                self.castle_hit_started = self.elapsed
+            return self.elapsed - self.castle_hit_started >= CASTLE_HIT_LIFETIME
         self.hits = [hit for hit in self.hits if self.elapsed - hit.tick * TIME_PER_TICK < HIT_LIFETIME]
         return False
 
-    def draw(self):
-        running = self._running()
+    def draw(self, field_center: tuple[float, float], castle_center: tuple[float, float]):
+        running = self._running() and self.castle_hit_started is None
         fraction = clamp(self.elapsed / TIME_PER_TICK - self.ticks, 0.0, 1.0)
         for sprite in self.sprites:
             x, y = self._cell_position(sprite.unit.get_board_position())
@@ -137,13 +146,20 @@ class CombatPlayback:
             if fill:
                 arcade.draw_rect_filled(arcade.LBWH(left + 1, bottom + 1, fill, 1), sprite.outline_color)
 
+        if self.castle_hit_started is not None:
+            age = self.elapsed - self.castle_hit_started
+            alpha = round(255 * math.exp(-age / CASTLE_HIT_FADE_TIME))
+            self._draw_arrow(field_center, castle_center, ENEMY_OUTLINE, alpha, line_width=CASTLE_ARROW_WIDTH)
+
     @staticmethod
-    def _draw_arrow(start: tuple[float, float], end: tuple[float, float], color: tuple[int, int, int], alpha: int):
+    def _draw_arrow(start: tuple[float, float], end: tuple[float, float], color: tuple[int, int, int], alpha: int, line_width: float = ARROW_WIDTH):
         x, y = end
         distance = math.dist(start, end)
         dx, dy = (x - start[0]) / distance, (y - start[1]) / distance
-        base_x, base_y = x - dx * ARROW_HEAD_LENGTH, y - dy * ARROW_HEAD_LENGTH
+        head_half_width = ARROW_HEAD_HALF_WIDTH + line_width - ARROW_WIDTH
+        head_length = ARROW_HEAD_LENGTH * head_half_width / ARROW_HEAD_HALF_WIDTH
+        base_x, base_y = x - dx * head_length, y - dy * head_length
         tint = (*color, alpha)
-        arcade.draw_line(*start, base_x, base_y, tint)
-        arcade.draw_triangle_filled(x, y, base_x - dy * ARROW_HEAD_HALF_WIDTH, base_y + dx * ARROW_HEAD_HALF_WIDTH,
-                                    base_x + dy * ARROW_HEAD_HALF_WIDTH, base_y - dx * ARROW_HEAD_HALF_WIDTH, tint) # math i did not do myself (wink wink)
+        arcade.draw_line(*start, base_x, base_y, tint, line_width=line_width)
+        arcade.draw_triangle_filled(x, y, base_x - dy * head_half_width, base_y + dx * head_half_width,
+                                    base_x + dy * head_half_width, base_y - dx * head_half_width, tint) # math i did not do myself (wink wink)
