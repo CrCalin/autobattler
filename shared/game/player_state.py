@@ -1,6 +1,8 @@
 from enum import Enum
 from typing import TYPE_CHECKING
 
+from .constants import CASTLE_MAX_HEALTH
+
 if TYPE_CHECKING:
     from .units.unit import Unit
 
@@ -15,6 +17,7 @@ class PlayerState:
 
     def __init__(self):
         self.units = []
+        self.castle_health = CASTLE_MAX_HEALTH
         self.resources: dict[Resource, int] = {
             Resource.GOLD: 0,
             Resource.WOOD: 0,

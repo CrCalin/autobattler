@@ -10,10 +10,10 @@ from websockets import ConnectionClosed
 
 from client.constants import GAME_HEIGHT, GAME_WIDTH
 from client import scenes
-from client.scenes.combat_playback import CombatPlayback
+from client.scenes.combat_playback import CombatPlayback, FRIENDLY_OUTLINE
 from client.scenes.game_objects.board import BOARD_HEIGHT, BOARD_WIDTH, Board
 from client.scenes.game_objects.units.unit_sprite import UnitSprite
-from shared.game.constants import BOARD_SIZE_X
+from shared.game.constants import BOARD_SIZE_X, CASTLE_MAX_HEALTH
 from shared.game.game_state import GameState
 from shared.game.player_action import (
     PlaceBuildingAction, PlaceUnitAction, PreparationAction, SellUnitAction,
@@ -22,6 +22,7 @@ from shared.game.player_action import (
 from shared.game.player_state import Resource
 from shared.game.units.unit import Unit
 from shared.network import DisconnectEvent, ReadyEvent, ReadyResultEvent, RoundResultEvent
+from shared.utils import clamp
 
 
 class GameScene(scenes.Scene):
@@ -90,6 +91,12 @@ class GameScene(scenes.Scene):
 
         board_start_x = GAME_WIDTH / 2 - BOARD_WIDTH / 2
         board_end_y = GAME_HEIGHT - BOARD_HEIGHT
+        self.castle_health_background = LBWH(4, GAME_HEIGHT - 30, board_start_x - 8, 25)
+        self.castle_health_bar = LBWH(8, GAME_HEIGHT - 17, board_start_x - 16, 8)
+        self.castle_health_label = Text(
+            "", self.castle_health_bar.center_x, self.castle_health_bar.bottom - 7,
+            font_size=6, font_name="Tiny5", anchor_x="center", anchor_y="center",
+        )
         self.player_field = LBWH(board_start_x, board_end_y, BOARD_WIDTH / 2, BOARD_HEIGHT)
         self.enemy_field = LBWH(board.center_x, board_end_y, BOARD_WIDTH / 2, BOARD_HEIGHT)
         self.unit_shop_text = list[Text]()
@@ -142,6 +149,9 @@ class GameScene(scenes.Scene):
             text.label.set_style("margin_bottom", -1)
 
         self.background = SpriteList()
+        side_center_x = board_start_x / 2
+        self.background.append(Sprite("client/background1.png", center_x=side_center_x, center_y=board.center_y))
+        self.background.append(Sprite("client/background2.png", center_x=GAME_WIDTH - side_center_x, center_y=board.center_y))
         self.background.append(board)
         self.background.append(buy_menu_sprite)
         self.background.append(buildings_panel)
@@ -303,8 +313,21 @@ class GameScene(scenes.Scene):
         if self._record_action(PlaceUnitAction(Board.pos_to_cell(world_x, world_y))):
             self._reset_action_selection()
 
+    def _draw_castle_health(self):
+        health = self.game_state.player(0).castle_health
+        bar = self.castle_health_bar
+        fill_width = round((bar.width - 2) * clamp(health / CASTLE_MAX_HEALTH, 0.0, 1.0))
+        draw_rect_filled(self.castle_health_background, (24, 24, 30))
+        draw_rect_filled(bar, (45, 45, 50))
+        if fill_width:
+            draw_rect_filled(LBWH(bar.left + 1, bar.bottom + 1, fill_width, bar.height - 2), FRIENDLY_OUTLINE)
+        draw_rect_outline(bar, color.LIGHT_GRAY)
+        self.castle_health_label.text = f"Castle {health} / {CASTLE_MAX_HEALTH}"
+        self.castle_health_label.draw()
+
     def draw_scene(self):
         self.background.draw(pixelated=True)
+        self._draw_castle_health()
         if self.playback is None:
             self.unit_sprites.draw(pixelated=True)
         else:
