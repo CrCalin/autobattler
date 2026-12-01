@@ -15,7 +15,7 @@ from client.scenes.combat_playback import CombatPlayback, ENEMY_OUTLINE, FRIENDL
 from client.scenes.game_objects.board import BOARD_HEIGHT, BOARD_WIDTH, Board
 from client.scenes.game_objects.units.unit_sprite import UnitSprite
 from client.ui_helpers import tree_from_dict
-from shared.game.constants import BOARD_SIZE_X, CASTLE_MAX_HEALTH
+from shared.game.constants import BOARD_SIZE_X, CASTLE_MAX_HEALTH, GOLD_INCOME_PER_ROUND
 from shared.game.game_state import GameState
 from shared.game.player_action import (
     PlaceBuildingAction, PlaceUnitAction, PreparationAction, SellUnitAction,
@@ -71,7 +71,8 @@ class GameScene(scenes.Scene):
         )
         resource_panel.center_x += buy_menu_sprite.width / 2 + math.ceil(resource_panel.width / 2)
         resource_panel.center_y -= (GAME_HEIGHT - buy_menu_sprite.height) / 2 # Align it to the bottom of the screen
-        self.ready_button = LBWH(resource_panel.center_x - 17, 5, 34, 9)
+        resource_left = resource_panel.center_x - resource_panel.width / 2
+        self.ready_button = LBWH(resource_left + resource_panel.width - 39, 5, 34, 9)
         self.ready_label = Text(
             "Ready", self.ready_button.center_x, self.ready_button.center_y,
             font_size=6, font_name="Tiny5", anchor_x="center", anchor_y="center",
@@ -85,6 +86,11 @@ class GameScene(scenes.Scene):
         self.sell_label = Text(
             "Sell", self.sell_button.center_x, self.sell_button.center_y,
             font_size=6, font_name="Tiny5", anchor_x="center", anchor_y="center",
+        )
+        self.gold_label = Text(
+            "", resource_left + 5, resource_panel.center_y + resource_panel.height / 2 - 7,
+            color=(255, 220, 140), font_size=6, font_name="Tiny5", anchor_x="left", anchor_y="top",
+            multiline=True, width=int(self.ready_button.left - resource_left) - 9,
         )
         self.status = Text(
             "", resource_panel.center_x, resource_panel.center_y + resource_panel.height / 2 + 8,
@@ -383,6 +389,9 @@ class GameScene(scenes.Scene):
     def draw_scene(self):
         self.background.draw(pixelated=True)
         self._draw_castle_health()
+        gold = self.game_state.player(0).resources[Resource.GOLD]
+        self.gold_label.text = f"Gold\n{gold}\nIncome\n{GOLD_INCOME_PER_ROUND:+d}/round"
+        self.gold_label.draw()
         if self.playback is None:
             self.unit_sprites.draw(pixelated=True)
         else:
