@@ -13,6 +13,7 @@ class ActionRejection(Enum):
     NO_UNIT_TO_SELL = "No unit to sell"
     INVALID_BUILDING_SLOT = "Choose one of your building slots"
     BUILDING_SLOT_OCCUPIED = "Building slot is occupied"
+    NO_BUILDING_TO_SELL = "No building to sell"
     NOT_ENOUGH_BUILDING_RESOURCES = "Not enough resources"
 
 
@@ -38,11 +39,16 @@ class PlaceBuildingAction(PlayerAction):
     kind: BuildingKind
 
 
+class SellBuildingAction(PlayerAction):
+    slot: int
+
+
 class UpgradeBuildingAction(PlayerAction):
     slot: int
     kind: BuildingKind | None = None
 
 
 type PreparationAction = (
-    PlaceUnitAction | SellUnitAction | UpgradeUnitAction | PlaceBuildingAction | UpgradeBuildingAction
+    PlaceUnitAction | SellUnitAction | UpgradeUnitAction
+    | PlaceBuildingAction | SellBuildingAction | UpgradeBuildingAction
 )

@@ -16,10 +16,10 @@ from client.scenes.game_objects.board import BOARD_HEIGHT, BOARD_WIDTH, Board
 from client.scenes.game_objects.units.unit_sprite import UnitSprite
 from client.ui_helpers import tree_from_dict
 from shared.game.building import BUILDING_TYPES, Bank, BuildingKind
-from shared.game.constants import BOARD_SIZE_X, BUILDING_COLUMNS, BUILDING_ROWS, CASTLE_MAX_HEALTH
+from shared.game.constants import BOARD_SIZE_X, BOARD_SIZE_Y, BUILDING_COLUMNS, BUILDING_ROWS, CASTLE_MAX_HEALTH
 from shared.game.game_state import GameState
 from shared.game.player_action import (
-    ActionRejection, PlaceBuildingAction, PlaceUnitAction, PreparationAction, SellUnitAction,
+    ActionRejection, PlaceBuildingAction, PlaceUnitAction, PreparationAction, SellBuildingAction, SellUnitAction,
     UpgradeBuildingAction, UpgradeUnitAction,
 )
 from shared.game.player_state import PlayerState, Resource
@@ -76,8 +76,9 @@ class GameScene(scenes.Scene):
         ]
         enemy_slots = [LBWH(GAME_WIDTH - slot.right, slot.bottom, slot.width, slot.height) for slot in friendly_slots]
         self.building_slots = [friendly_slots, enemy_slots]
-        self.player_field = LBWH(board_start_x, board_end_y, BOARD_WIDTH / 2, BOARD_HEIGHT)
+        self.board_area = LBWH(board_start_x, board_end_y, BOARD_WIDTH, BOARD_HEIGHT)
         self.enemy_field = LBWH(board.center_x, board_end_y, BOARD_WIDTH / 2, BOARD_HEIGHT)
+        self.player_building_area = LBWH(0, board_end_y + 1, board_start_x, BUILDING_ROWS * BUILDING_SLOT_SIZE)
         self.enemy_building_area = LBWH(
             self.enemy_field.right, board_end_y + 1,
             GAME_WIDTH - self.enemy_field.right, BUILDING_ROWS * BUILDING_SLOT_SIZE,
@@ -247,6 +248,8 @@ class GameScene(scenes.Scene):
                 return "upgraded fighter"
             case PlaceBuildingAction(kind=kind):
                 return f"placed {kind.value.replace('_', ' ') if kind is not None else 'building'}"
+            case SellBuildingAction():
+                return "sold building"
             case UpgradeBuildingAction(kind=kind):
                 return f"upgraded {kind.value.replace('_', ' ') if kind is not None else 'building'}"
 
@@ -402,7 +405,8 @@ class GameScene(scenes.Scene):
                 self._reset_action_selection(clear_status=True)
             return
         if self.sell_button.point_in_rect((world_x, world_y)):
-            if self.game_state.player(0).units:
+            player = self.game_state.player(0)
+            if player.units or player.buildings:
                 self.selling = not self.selling
                 self.selected_slot = None
             return
@@ -431,21 +435,33 @@ class GameScene(scenes.Scene):
                 return
 
         if self.selling:
+            for index, slot in enumerate(self.building_slots[0]):
+                if slot.point_in_rect((world_x, world_y)):
+                    if self._record_action(SellBuildingAction(index)):
+                        self._reset_action_selection()
+                    return
             if self._record_action(SellUnitAction(Board.pos_to_cell(world_x, world_y))):
                 self._reset_action_selection()
             return
         if self.selected_slot is None:
             return
         if self.selected_slot == self.building_shop_slots[BuildingKind.BANK]:
+            # You'd think building slots would be implemented using the Board class, but i'm very very lazy
             for index, slot in enumerate(self.building_slots[0]):
                 if slot.point_in_rect((world_x, world_y)):
                     if self._record_action(PlaceBuildingAction(index, BuildingKind.BANK)):
                         self._reset_action_selection()
                     return
+            self._reset_action_selection()
+            return
+        cell = Board.pos_to_cell(world_x, world_y)
+        cell_x, cell_y = cell
+        if not (0 <= cell_x < BOARD_SIZE_X // 2 and 0 <= cell_y < BOARD_SIZE_Y):
+            self._reset_action_selection()
             return
         for unit_type, slot in self.shop_slots.items():
             if self.selected_slot == slot:
-                if self._record_action(PlaceUnitAction(Board.pos_to_cell(world_x, world_y), unit_type)):
+                if self._record_action(PlaceUnitAction(cell, unit_type)):
                     self._reset_action_selection()
                 return
 
@@ -527,14 +543,16 @@ class GameScene(scenes.Scene):
             draw_rect_filled(self.enemy_building_area, (255, 0, 0, 80))
             draw_rect_outline(self.selected_slot, color.WHITE)
         elif self.selling:
-            draw_rect_filled(self.player_field, (255, 0, 0, 80))
+            draw_rect_filled(self.board_area, (255, 0, 0, 80))
+            draw_rect_filled(self.player_building_area, (255, 0, 0, 80))
+            draw_rect_filled(self.enemy_building_area, (255, 0, 0, 80))
         for text in self.unit_shop_text:
             text.draw()
         editing = not self.ready_pending and not self.game_state.player(0).ready
         self.undo_label.color = color.WHITE if editing and self.player_actions else color.GRAY
         draw_rect_outline(self.undo_button, self.undo_label.color)
         self.undo_label.draw()
-        self.sell_label.color = color.WHITE if editing and self.game_state.player(0).units else color.GRAY
+        self.sell_label.color = color.WHITE if editing and (player.units or player.buildings) else color.GRAY
         draw_rect_outline(self.sell_button, color.RED if self.selling else self.sell_label.color)
         self.sell_label.draw()
         if self.game.username is not None:

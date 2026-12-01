@@ -14,7 +14,9 @@ if TYPE_CHECKING:
 from .board_state import BoardState
 from .building import BUILDING_TYPES
 from .constants import BOARD_SIZE_X, BOARD_SIZE_Y, BUILDING_COLUMNS, BUILDING_ROWS, COMBAT_TICK_LIMIT
-from .player_action import ActionRejection, PlaceBuildingAction, PlaceUnitAction, PreparationAction, SellUnitAction
+from .player_action import (
+    ActionRejection, PlaceBuildingAction, PlaceUnitAction, PreparationAction, SellBuildingAction, SellUnitAction,
+)
 from .units import UNIT_TYPES
 
 # A unit contending for a tile and the ticks remaining on its move timer.
@@ -46,6 +48,8 @@ class GameState:
     def apply_player_action(self, player_index: int, action: PreparationAction) -> ActionRejection | None:
         if isinstance(action, PlaceBuildingAction):
             return self.place_building(self.player(player_index), action)
+        if isinstance(action, SellBuildingAction):
+            return self.sell_building(self.player(player_index), action.slot)
         if not isinstance(action, (PlaceUnitAction, SellUnitAction)):
             return ActionRejection.UNAVAILABLE
 
@@ -85,6 +89,16 @@ class GameState:
         for resource, amount in building_type.COST.items():
             player.resources[resource] -= amount
         player.buildings[action.slot] = building_type()
+        return None
+
+    def sell_building(self, player: PlayerState, slot: int) -> ActionRejection | None:
+        if not 0 <= slot < BUILDING_COLUMNS * BUILDING_ROWS:
+            return ActionRejection.INVALID_BUILDING_SLOT
+        building = player.buildings.pop(slot, None)
+        if building is None:
+            return ActionRejection.NO_BUILDING_TO_SELL
+        for resource, amount in building.COST.items():
+            player.resources[resource] += amount
         return None
 
     def replay_player_actions(
