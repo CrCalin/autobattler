@@ -51,13 +51,14 @@ class Unit:
     _attack_speed = 5
     _damage = 5
 
-    _health = 100
+    MAX_HEALTH = 100
     _defense = 0
 
     _game_state: GameState
     def __init__(self, position: tuple[int, int], game_state: GameState):
         self._board_position = position
         self._game_state = game_state
+        self._health = self.MAX_HEALTH
 
     def tick(self) -> tuple[int, int] | Unit | None:
         """Advance the action timer and report any move or attack due this tick."""
@@ -90,6 +91,10 @@ class Unit:
     @property
     def alive(self) -> bool:
         return self._health > 0
+
+    @property
+    def health_fraction(self) -> float:
+        return self._health / self.MAX_HEALTH
 
     def move_to(self, destination: tuple[int, int]):
         board = self._game_state.board

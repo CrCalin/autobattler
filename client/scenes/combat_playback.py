@@ -20,6 +20,7 @@ ARROW_HEAD_LENGTH = 6
 ARROW_HEAD_HALF_WIDTH = 3
 FRIENDLY_OUTLINE = (65, 155, 255)
 ENEMY_OUTLINE = (255, 70, 70)
+HEALTH_BAR_WIDTH = 24
 
 
 # I dont have to deal with shaders yippie
@@ -117,6 +118,15 @@ class CombatPlayback:
             arcade.draw_texture_rect(flash_texture(target.base_texture), target_rect, color=arcade.color.RED, alpha=alpha, pixelated=True)
             assert attacker.outline_color is not None
             self._draw_arrow(hit.start, hit.end, attacker.outline_color, alpha)
+
+        for sprite in self.sprites:
+            assert sprite.outline_color is not None
+            left = round(sprite.center_x) - HEALTH_BAR_WIDTH // 2
+            bottom = round(sprite.center_y - sprite.height / 2) - 1
+            fill = round((HEALTH_BAR_WIDTH - 2) * clamp(sprite.unit.health_fraction, 0.0, 1.0))
+            arcade.draw_rect_filled(arcade.LBWH(left, bottom, HEALTH_BAR_WIDTH, 3), arcade.color.BLACK)
+            if fill:
+                arcade.draw_rect_filled(arcade.LBWH(left + 1, bottom + 1, fill, 1), sprite.outline_color)
 
     @staticmethod
     def _draw_arrow(start: tuple[float, float], end: tuple[float, float], color: tuple[int, int, int], alpha: int):
