@@ -34,7 +34,11 @@ class InMatchState(ClientStateBase):
             await conn.send(ReadyResultEvent(round_number=event.round_number))
             return self
 
-        winner, tick_hashes = await asyncio.to_thread(GameState.simulate_combat, candidate)
+        combat = await asyncio.to_thread(GameState.simulate_combat, candidate)
+        winner = combat.winner
+        if winner is not None:
+            loser = candidate.player(1 - winner)
+            loser.castle_health = max(0, loser.castle_health - combat.castle_damage)
         lobby.round_number += 1
         for index in range(2):
             candidate.player(index).ready = False
@@ -54,7 +58,15 @@ class InMatchState(ClientStateBase):
         second_resources = {resource.name: amount for resource, amount in candidate.player(1).resources.items()}
         first_player, second_player = lobby.players
         await asyncio.gather(
-            first_player.conn.send(RoundResultEvent(event.round_number, first_outcome, formations, first_resources, 0, tick_hashes)),
-            second_player.conn.send(RoundResultEvent(event.round_number, second_outcome, formations, second_resources, 1, tick_hashes)),
+            first_player.conn.send(RoundResultEvent(
+                event.round_number, first_outcome, formations, first_resources, 0, combat.tick_hashes,
+                castle_damage=combat.castle_damage if winner == 1 else 0,
+                castle_health=candidate.player(0).castle_health,
+            )),
+            second_player.conn.send(RoundResultEvent(
+                event.round_number, second_outcome, formations, second_resources, 1, combat.tick_hashes,
+                castle_damage=combat.castle_damage if winner == 0 else 0,
+                castle_health=candidate.player(1).castle_health,
+            )),
         )
         return self

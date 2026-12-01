@@ -260,6 +260,7 @@ class GameScene(scenes.Scene):
         self.ready_pending = False
         self.game_state = GameState()
         player = self.game_state.player(0)
+        player.castle_health = result.castle_health
         for resource, amount in result.resources.items():
             player.resources[Resource[resource]] = amount
         for x, y in result.formations[result.player_index]:
@@ -272,6 +273,8 @@ class GameScene(scenes.Scene):
         self._reset_action_selection()
         self.ready_label.text = "Ready"
         self.ready_status.text = f"Round {result.round_number}: {result.outcome.value.capitalize()}"
+        if result.castle_damage:
+            self.ready_status.text += f"\nCastle damage: {result.castle_damage}"
         if mismatch_tick is not None:
             self.ready_status.text += f"\nDesync at tick {mismatch_tick}"
 

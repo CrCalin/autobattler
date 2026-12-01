@@ -1,5 +1,6 @@
 from collections.abc import Sequence
 from copy import deepcopy
+from dataclasses import dataclass
 from hashlib import blake2b
 from math import dist
 from typing import TYPE_CHECKING
@@ -16,6 +17,12 @@ from .player_action import PlaceUnitAction, PreparationAction, SellUnitAction
 
 # A unit contending for a tile and the ticks remaining on its move timer.
 type MoveContender = tuple[Unit, int]
+
+@dataclass
+class CombatResult:
+    winner: int | None
+    tick_hashes: list[bytes]
+    castle_damage: int
 
 class GameState:
     _board: BoardState
@@ -108,8 +115,7 @@ class GameState:
         return blake2b(msgpack.encode([players, board]), digest_size=8).digest()
 
     @staticmethod
-    def simulate_combat(game_state: GameState, tick_limit: int = COMBAT_TICK_LIMIT) -> tuple[int | None, list[bytes]]:
-        """Return the winner's player index (None for a draw) and one hash per completed tick."""
+    def simulate_combat(game_state: GameState, tick_limit: int = COMBAT_TICK_LIMIT) -> CombatResult:
         combat = deepcopy(game_state)
         tick_hashes = []
         for _ in range(tick_limit):
@@ -118,11 +124,12 @@ class GameState:
             combat.tick()
             tick_hashes.append(combat.combat_hash())
 
+        # TODO: Sum the surviving units' levels once levels exist.
         if combat._player1.units and not combat._player2.units:
-            return 0, tick_hashes
+            return CombatResult(0, tick_hashes, len(combat._player1.units))
         if combat._player2.units and not combat._player1.units:
-            return 1, tick_hashes
-        return None, tick_hashes
+            return CombatResult(1, tick_hashes, len(combat._player2.units))
+        return CombatResult(None, tick_hashes, 0)
     
     def tick(self) -> list[tuple[Unit, Unit]]:
         """
