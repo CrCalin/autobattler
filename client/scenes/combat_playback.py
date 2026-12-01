@@ -90,7 +90,7 @@ class CombatPlayback:
         fraction = clamp(self.elapsed / TIME_PER_TICK - self.ticks, 0.0, 1.0)
         for sprite in self.sprites:
             x, y = self._cell_position(sprite.unit.get_board_position())
-            movement = sprite.unit.realtime_position()
+            movement = sprite.unit.get_movement()
             if movement is not None:
                 destination, remaining, total = movement
                 target_x, target_y = self._cell_position(destination)

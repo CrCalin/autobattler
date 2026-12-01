@@ -11,6 +11,7 @@ from shared.network import MatchMadeEvent
 
 class Lobby:
     def __init__(self, players: tuple[ClientInfo, ClientInfo]):
+        # Tuple order matches the player indexes in GameState.
         self.players = players
         self.game_state = GameState()
         self.round_number = 1

@@ -23,7 +23,11 @@ class Unit:
     def get_board_position(self) -> tuple[int, int]:
         return self._board_position
 
-    def realtime_position(self) -> tuple[tuple[int, int], int, int] | None:
+    def get_movement(self) -> tuple[tuple[int, int], int, int] | None:
+        """
+        Return (destination tile, ticks remaining, initial move timer) while moving.
+        Relies on the unit's move speed not changing during the move.
+        """
         action, destination, remaining = self._action
         if action == UnitAction.MOVING and isinstance(destination, tuple) and destination != self._board_position:
             return destination, remaining, self._move_speed
@@ -93,15 +97,18 @@ class Unit:
         self._board_position = destination
         board.add_unit(self)
 
+    def cancel_move(self, unavailable: set[tuple[int, int]]):
+        self.update_action(unavailable)
+
     def attack(self, target: Unit):
         target.take_damage(self._damage)
 
-    def update_action(self):
+    def update_action(self, unavailable: set[tuple[int, int]] | None = None):
         self._target = self.find_target()
         if self._target is None:
             self._action = (UnitAction.IDLE, None, 0)
         elif not self.in_range(self._target):
-            destination = self.pathfind()
+            destination = self.pathfind(unavailable)
             duration = 1 if destination == self._board_position else self._move_speed
             self._action = (UnitAction.MOVING, destination, duration)
         else:
@@ -137,8 +144,11 @@ class Unit:
     def in_range(self, unit: Unit) -> bool:
         return self.distance_to(unit) <= self._range
     
-    def pathfind(self) -> tuple[int, int]:
-        """Find the next step into attack range, or return the current tile to wait."""
+    def pathfind(self, unavailable: set[tuple[int, int]] | None = None) -> tuple[int, int]:
+        """
+        Find the next step into attack range, or return the current tile to wait.
+        Yes, this `unavailable` parameter is hella spaghetti code, but i dont care.
+        """
         start = self._board_position
         if self._target is None or self.in_range(self._target):
             return start
@@ -152,6 +162,8 @@ class Unit:
             x, y = cell
             neighbors = []
             for nx, ny in ((x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)):
+                if unavailable is not None and (nx, ny) in unavailable:
+                    continue
                 if 0 <= nx < BOARD_SIZE_X and 0 <= ny < BOARD_SIZE_Y and board.unit_at((nx, ny)) is None:
                     neighbors.append((nx, ny))
             return neighbors

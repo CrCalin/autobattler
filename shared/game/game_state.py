@@ -11,6 +11,9 @@ from .board_state import BoardState
 from .constants import BOARD_SIZE_X, BOARD_SIZE_Y, COMBAT_TICK_LIMIT
 from .player_action import PlaceUnitAction, PreparationAction, SellUnitAction
 
+# A unit contending for a tile and the ticks remaining on its move timer.
+type MoveContender = tuple[Unit, int]
+
 class GameState:
     _board: BoardState
     _player1: PlayerState
@@ -57,6 +60,7 @@ class GameState:
     def replay_player_actions(
         self, player_index: int, actions: Sequence[PreparationAction],
     ) -> tuple[int, str] | None:
+        """Return the first rejected action's (zero-based index, reason), or None."""
         for index, action in enumerate(actions):
             if (reason := self.apply_player_action(player_index, action)) is not None:
                 return index, reason
@@ -104,11 +108,13 @@ class GameState:
     def tick(self) -> list[tuple[Unit, Unit]]:
         """
         Returns a list of who attacked who
+        Each entry is (attacker, target).
         """
         if not self._player1.units or not self._player2.units:
             return []
 
-        moves: dict[tuple[int, int], list[Unit]] = {}
+        # Moves that have finished counting down, grouped by destination tile.
+        moves: dict[tuple[int, int], list[MoveContender]] = {}
         attacks: list[tuple[Unit, Unit]] = []
         # All units read the same board and health before any actions resolve.
         for unit in (*self._player1.units, *self._player2.units):
@@ -116,21 +122,32 @@ class GameState:
             if isinstance(action, tuple):
                 if action not in moves:
                     moves[action] = []
-                moves[action].append(unit)
+                moves[action].append((unit, 0))
             elif action is not None:
                 attacks.append((unit, action))
 
         center = ((BOARD_SIZE_X - 1) / 2, (BOARD_SIZE_Y - 1) / 2)
 
-        def move_priority(unit: Unit) -> tuple[int, float]:
+        def move_priority(contender: MoveContender) -> tuple[int, int, float]:
+            unit, remaining = contender
+            # Higher values win: sooner arrival, higher class priority, then farther from center.
             # TODO: Compare unit levels after type and before distance once levels exist.
-            return unit.unit_type, dist(unit.get_board_position(), center)
+            return -remaining, unit.unit_type, dist(unit.get_board_position(), center)
+
+        def move_winner(contenders: list[MoveContender]) -> Unit | None:
+            contenders.sort(key=move_priority, reverse=True)
+            if len(contenders) > 1 and move_priority(contenders[0]) == move_priority(contenders[1]):
+                return None
+            return contenders[0][0]
 
         completed: list[Unit] = []
+        canceled_moves: dict[Unit, tuple[int, int]] = {}
         for destination, contenders in moves.items():
-            contenders.sort(key=move_priority, reverse=True)
-            unit = contenders[0]
-            if len(contenders) > 1 and move_priority(unit) == move_priority(contenders[1]):
+            unit = move_winner(contenders)
+            for contender, _ in contenders:
+                if contender is not unit:
+                    canceled_moves[contender] = destination
+            if unit is None: # this check is after the for loop, since we can have 2 units tie in terms of priority, which means both of their moves are cancled
                 continue
             unit.move_to(destination)
             completed.append(unit)
@@ -149,4 +166,38 @@ class GameState:
         for unit in completed:
             if unit.alive:
                 unit.update_action()
+
+        # A move holds its reservation until it finishes or loses to another contender.
+        # Group in-progress moves by destination tile.
+        # Keep rejected tiles blocked for that unit until this tick finishes.
+        unavailable: dict[Unit, set[tuple[int, int]]] = {} # This only exists because the loop can go multiple times, and we dont want to check the same tile multiple times
+        while True: # yes, while True, surely it won't run forever right?
+            for unit, destination in canceled_moves.items():
+                if unit.alive:
+                    blocked = unavailable.setdefault(unit, set())
+                    blocked.add(destination)
+                    unit.cancel_move(blocked)
+            canceled_moves.clear()
+
+            reservations: dict[tuple[int, int], list[MoveContender]] = {}
+            for unit in self._player1.units + self._player2.units:
+                movement = unit.get_movement()
+                if movement is None:
+                    continue
+                destination, remaining, _ = movement
+                if self._board.unit_at(destination) is not None:
+                    canceled_moves[unit] = destination
+                else:
+                    reservations.setdefault(destination, []).append((unit, remaining))
+
+            for destination, contenders in reservations.items():
+                if len(contenders) == 1:
+                    continue
+                winner = move_winner(contenders)
+                for unit, _ in contenders:
+                    if unit is not winner:
+                        canceled_moves[unit] = destination
+
+            if not canceled_moves:
+                break
         return attacks
