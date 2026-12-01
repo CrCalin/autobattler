@@ -80,7 +80,7 @@ class GameState:
         player.units.append(unit)
         self._board.add_unit(unit)
 
-    def can_buy(self, player: PlayerState, unit: Unit) -> bool:
+    def can_buy(self, player: PlayerState, unit: Unit | type[Unit]) -> bool:
         return player.resources[Resource.GOLD] >= unit.COST
 
     def sell_unit(self, player: PlayerState, unit: Unit) -> bool:

@@ -18,7 +18,7 @@ from client.ui_helpers import tree_from_dict
 from shared.game.constants import BOARD_SIZE_X, CASTLE_MAX_HEALTH, GOLD_INCOME_PER_ROUND
 from shared.game.game_state import GameState
 from shared.game.player_action import (
-    PlaceBuildingAction, PlaceUnitAction, PreparationAction, SellUnitAction,
+    ActionRejection, PlaceBuildingAction, PlaceUnitAction, PreparationAction, SellUnitAction,
     UpgradeBuildingAction, UpgradeUnitAction,
 )
 from shared.game.player_state import Resource
@@ -176,7 +176,7 @@ class GameScene(scenes.Scene):
     def _record_action(self, action: PreparationAction) -> bool:
         reason = self.game_state.apply_player_action(0, action)
         if reason is not None:
-            self.status.text = reason.value
+            self._show_action_rejection(reason)
             return False
         self.status.text = ""
         self.player_actions.append(action)
@@ -210,6 +210,10 @@ class GameScene(scenes.Scene):
         self.selling = False
         if clear_status:
             self.status.text = ""
+
+    def _show_action_rejection(self, reason: ActionRejection):
+        self._reset_action_selection()
+        self.status.text = reason.value
 
     def _submit_ready(self):
         conn = self.game.conn
@@ -351,6 +355,9 @@ class GameScene(scenes.Scene):
             return
         for slot in self.shop_slots:
             if slot.point_in_rect((world_x, world_y)):
+                if not self.game_state.can_buy(self.game_state.player(0), Unit):
+                    self._show_action_rejection(ActionRejection.NOT_ENOUGH_GOLD)
+                    return
                 self.selected_slot = slot
                 self.selling = False
                 return
@@ -394,6 +401,9 @@ class GameScene(scenes.Scene):
 
     def draw_scene(self):
         self.background.draw(pixelated=True)
+        if not self.game_state.can_buy(self.game_state.player(0), Unit):
+            for slot in self.shop_slots:
+                draw_rect_filled(slot, (32, 32, 32, 150))
         self._draw_castle_health()
         gold = self.game_state.player(0).resources[Resource.GOLD]
         self.gold_label.text = f"Gold\n{gold}\nIncome\n{GOLD_INCOME_PER_ROUND:+d}/round"
