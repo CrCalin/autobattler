@@ -5,7 +5,7 @@ import arcade.color
 
 from client.gui.single_line_input import SingleLineInput
 from client import scenes
-from shared.globals import debug
+from shared.utils import debug
 from shared.network import AuthenticateEvent, AuthenticateResponseEvent
 from shared.validation import check_username
 from client.ui_helpers import tree_from_dict

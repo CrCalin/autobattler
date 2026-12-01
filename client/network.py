@@ -3,7 +3,7 @@ from queue import Queue, Empty
 from websockets import ConnectionClosedError, ConnectionClosedOK
 from websockets.sync.client import ClientConnection
 from shared.network import Event, DisconnectEvent
-import shared.globals
+import shared.utils
 
 class GameConnection:
     def __init__(self, ws: ClientConnection) -> None:
@@ -20,7 +20,7 @@ class GameConnection:
                     print("Received non-bytes message")
                     continue
                 self.inbox.put_nowait(self.decoder.decode(message))
-                if shared.globals.debug:
+                if shared.utils.debug:
                     print(f"Received: {self.decoder.decode(message)}")
         finally:
             self.inbox.put_nowait(DisconnectEvent())

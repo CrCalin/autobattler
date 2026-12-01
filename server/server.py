@@ -7,7 +7,7 @@ from server.client_states.state_base import ClientStateBase
 from server.network import GameConnection
 from server.server_state import ServerState
 from shared.validation import check_username
-import shared.globals
+import shared.utils
 
 server_state = ServerState()
 
@@ -23,7 +23,7 @@ async def handle_client(ws: ServerConnection) -> None:
             client_state = client_state.handle_server(client_info)
             client_state = await client_state.handle_network(event, client_info, server_state, conn)
 
-            if shared.globals.debug:
+            if shared.utils.debug:
                 print(event)
     except ConnectionClosedOK:
         print("Client disconnected normally")
