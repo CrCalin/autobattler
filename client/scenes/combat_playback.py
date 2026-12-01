@@ -1,6 +1,7 @@
 import math
 from dataclasses import dataclass
 from functools import cache
+from random import Random
 
 import arcade
 from PIL import Image
@@ -18,7 +19,9 @@ TIME_PER_TICK = 1 / COMBAT_TICKS_PER_SECOND
 HIT_LIFETIME = 0.4
 CASTLE_HIT_LIFETIME = 1
 CASTLE_HIT_FADE_TIME = 0.5
+CASTLE_HIT_INTERVAL = 0.2
 CASTLE_ARROW_WIDTH = 3
+CASTLE_ARROW_BASE_TINT = 0.55 # TODO: Interpolate to the full team color at max unit level.
 ARROW_WIDTH = 1
 ARROW_HEAD_LENGTH = 6
 ARROW_HEAD_HALF_WIDTH = 3
@@ -57,6 +60,7 @@ class CombatPlayback:
         self.ticks = 0
         self.mismatch_tick: int | None = None
         self.castle_hit_started: float | None = None
+        self.castle_attackers: list[Unit] = []
 
         for index, formation in enumerate(result.formations):
             outline = FRIENDLY_OUTLINE if index == result.player_index else ENEMY_OUTLINE
@@ -98,15 +102,25 @@ class CombatPlayback:
             if self.mismatch_tick is None and self._running():
                 self.mismatch_tick = self.ticks + 1
             self.hits.clear()
-            if not self.result.castle_damage:
+            if not self.result.castle_damage or self.mismatch_tick is not None:
                 return True
             if self.castle_hit_started is None:
+                winner = self.result.player_index if self.result.outcome is RoundOutcome.WIN else 1 - self.result.player_index
+                self.castle_attackers = self.game_state.player(winner).units.copy()
+                Random(self.result.round_number).shuffle(self.castle_attackers)
                 self.castle_hit_started = self.elapsed
-            return self.elapsed - self.castle_hit_started >= CASTLE_HIT_LIFETIME
+            last_strike_delay = (len(self.castle_attackers) - 1) * CASTLE_HIT_INTERVAL
+            return self.elapsed - self.castle_hit_started >= last_strike_delay + CASTLE_HIT_LIFETIME
         self.hits = [hit for hit in self.hits if self.elapsed - hit.tick * TIME_PER_TICK < HIT_LIFETIME]
         return False
 
-    def draw(self, field_center: tuple[float, float], castle_center: tuple[float, float], enemy_castle_center: tuple[float, float]):
+    def castle_damage_shown(self) -> int:
+        if self.castle_hit_started is None:
+            return 0
+        count = int((self.elapsed - self.castle_hit_started) / CASTLE_HIT_INTERVAL) + 1
+        return min(count, len(self.castle_attackers))
+
+    def draw(self, castle_center: tuple[float, float], enemy_castle_center: tuple[float, float]):
         running = self._running() and self.castle_hit_started is None
         fraction = clamp(self.elapsed / TIME_PER_TICK - self.ticks, 0.0, 1.0)
         for sprite in self.sprites:
@@ -147,12 +161,17 @@ class CombatPlayback:
                 arcade.draw_rect_filled(arcade.LBWH(left + 1, bottom + 1, fill, 1), sprite.outline_color)
 
         if self.castle_hit_started is not None:
-            age = self.elapsed - self.castle_hit_started
-            alpha = round(255 * math.exp(-age / CASTLE_HIT_FADE_TIME))
-            if self.result.outcome is RoundOutcome.WIN:
-                self._draw_arrow(field_center, enemy_castle_center, FRIENDLY_OUTLINE, alpha, line_width=CASTLE_ARROW_WIDTH)
-            else:
-                self._draw_arrow(field_center, castle_center, ENEMY_OUTLINE, alpha, line_width=CASTLE_ARROW_WIDTH)
+            destination = enemy_castle_center if self.result.outcome is RoundOutcome.WIN else castle_center
+            team_color = FRIENDLY_OUTLINE if self.result.outcome is RoundOutcome.WIN else ENEMY_OUTLINE
+            red, green, blue = (round(255 + (channel - 255) * CASTLE_ARROW_BASE_TINT) for channel in team_color)
+            for index, attacker in enumerate(self.castle_attackers):
+                age = self.elapsed - self.castle_hit_started - index * CASTLE_HIT_INTERVAL
+                if age < 0:
+                    break
+                if age < CASTLE_HIT_LIFETIME:
+                    alpha = round(255 * math.exp(-age / CASTLE_HIT_FADE_TIME))
+                    start = self._cell_position(attacker.get_board_position())
+                    self._draw_arrow(start, destination, (red, green, blue), alpha, line_width=CASTLE_ARROW_WIDTH)
 
     @staticmethod
     def _draw_arrow(start: tuple[float, float], end: tuple[float, float], color: tuple[int, int, int], alpha: int, line_width: float = ARROW_WIDTH):

@@ -124,7 +124,7 @@ class GameState:
             combat.tick()
             tick_hashes.append(combat.combat_hash())
 
-        # TODO: Sum the surviving units' levels once levels exist.
+        # TODO: Use each surviving unit's actual level once levels exist.
         if combat._player1.units and not combat._player2.units:
             return CombatResult(0, tick_hashes, len(combat._player1.units))
         if combat._player2.units and not combat._player1.units:

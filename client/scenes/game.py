@@ -326,8 +326,15 @@ class GameScene(scenes.Scene):
         friendly_health = self.game_state.player(0).castle_health
         enemy_health = self.game_state.player(1).castle_health
         if self.playback is not None and self.playback.castle_hit_started is not None:
-            friendly_health = self.playback.result.castle_health
-            enemy_health = self.playback.result.enemy_castle_health
+            result = self.playback.result
+            damage = self.playback.castle_damage_shown()
+            if damage == result.castle_damage:
+                friendly_health = result.castle_health
+                enemy_health = result.enemy_castle_health
+            elif result.outcome is RoundOutcome.WIN: # These are just in case of a desync
+                enemy_health = max(result.enemy_castle_health, enemy_health - damage)
+            else:
+                friendly_health = max(result.castle_health, friendly_health - damage)
         self._draw_castle_health_bar(0, friendly_health, FRIENDLY_OUTLINE)
         self._draw_castle_health_bar(1, enemy_health, ENEMY_OUTLINE)
 
@@ -349,10 +356,7 @@ class GameScene(scenes.Scene):
         if self.playback is None:
             self.unit_sprites.draw(pixelated=True)
         else:
-            self.playback.draw(
-                (self.enemy_field.left, self.enemy_field.center_y),
-                self.castle_health_bars[0].center, self.castle_health_bars[1].center,
-            )
+            self.playback.draw(self.castle_health_bars[0].center, self.castle_health_bars[1].center)
         if self.selected_slot is not None:
             draw_rect_filled(self.enemy_field, (255, 0, 0, 80))
             draw_rect_outline(self.selected_slot, color.WHITE)
