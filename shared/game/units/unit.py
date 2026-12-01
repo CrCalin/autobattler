@@ -107,9 +107,12 @@ class Unit:
 
     def attack(self, target: Unit):
         target.take_damage(self._damage)
+        if not self.in_range(target):
+            self._target = None # This is a bandaid fix, but it works
 
     def update_action(self, unavailable: set[tuple[int, int]] | None = None):
-        self._target = self.find_target()
+        if self._target is None or not self._target.alive:
+            self._target = self.find_target()
         if self._target is None:
             self._action = (UnitAction.IDLE, None, 0)
         elif not self.in_range(self._target):
@@ -127,6 +130,8 @@ class Unit:
         closest : Unit | None = None
         closest_distance = float('inf')
         for unit in enemies:
+            if not unit.alive:
+                continue
             distance = self.distance_to(unit)
             if distance < closest_distance:
                 closest = unit
