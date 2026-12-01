@@ -1,7 +1,7 @@
 from enum import Enum
 from msgspec import Struct
 
-from .player_state import BuildingKind
+from .building import BuildingKind
 
 
 class ActionRejection(Enum):

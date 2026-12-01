@@ -71,7 +71,7 @@ class InMatchState(ClientStateBase):
 
         first_resources = {resource.name: amount for resource, amount in candidate.player(0).resources.items()}
         second_resources = {resource.name: amount for resource, amount in candidate.player(1).resources.items()}
-        buildings = (candidate.player(0).buildings, candidate.player(1).buildings)
+        buildings = (candidate.player(0).building_kinds, candidate.player(1).building_kinds)
         first_player, second_player = lobby.players
         await asyncio.gather(
             first_player.conn.send(RoundResultEvent(

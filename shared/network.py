@@ -1,8 +1,8 @@
 from msgspec import Struct
 from enum import Enum
 
+from shared.game.building import BuildingKind
 from shared.game.player_action import ActionRejection, PreparationAction
-from shared.game.player_state import BuildingKind
 
 class EventBase(Struct, tag=True):
     pass

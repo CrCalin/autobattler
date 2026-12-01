@@ -15,13 +15,14 @@ from client.scenes.combat_playback import CombatPlayback, ENEMY_OUTLINE, FRIENDL
 from client.scenes.game_objects.board import BOARD_HEIGHT, BOARD_WIDTH, Board
 from client.scenes.game_objects.units.unit_sprite import UnitSprite
 from client.ui_helpers import tree_from_dict
+from shared.game.building import BUILDING_TYPES, Bank, BuildingKind
 from shared.game.constants import BOARD_SIZE_X, BUILDING_COLUMNS, BUILDING_ROWS, CASTLE_MAX_HEALTH
 from shared.game.game_state import GameState
 from shared.game.player_action import (
     ActionRejection, PlaceBuildingAction, PlaceUnitAction, PreparationAction, SellUnitAction,
     UpgradeBuildingAction, UpgradeUnitAction,
 )
-from shared.game.player_state import BANK_COST, BuildingKind, PlayerState, Resource
+from shared.game.player_state import PlayerState, Resource
 from shared.game.units.unit import Unit
 from shared.network import DisconnectEvent, ReadyEvent, ReadyResultEvent, RoundOutcome, RoundResultEvent
 from shared.utils import clamp
@@ -177,14 +178,15 @@ class GameScene(scenes.Scene):
         self.bank_texture = load_texture("client/assets/bank.png")
         # Each price stores its resource, icon rectangle, and amount label.
         self.bank_prices: list[tuple[Resource, Rect, Text]] = []
-        price_bottom = 31 + (len(BANK_COST) - 1) * 4
-        for index, (resource, amount) in enumerate(BANK_COST.items()):
+        price_bottom = 31 + (len(Bank.COST) - 1) * 4
+        for index, (resource, amount) in enumerate(Bank.COST.items()):
             icon = LBWH(25, price_bottom - index * 8, 6, 6)
             label = Text(
                 f"${amount}", icon.right + 2, icon.center_y,
                 font_size=6, font_name="Tiny5", anchor_y="center",
             )
             self.bank_prices.append((resource, icon, label))
+        # TODO: make more general, for all building types
         self.background.append(buildings_panel)
 
     def _init_resource_panel(self, buy_menu_sprite: Sprite):
@@ -365,8 +367,8 @@ class GameScene(scenes.Scene):
 
         player.castle_health = result.castle_health
         enemy.castle_health = result.enemy_castle_health
-        player.buildings = result.buildings[result.player_index].copy()
-        enemy.buildings = result.buildings[1 - result.player_index].copy()
+        player.buildings = {slot: BUILDING_TYPES[kind]() for slot, kind in result.buildings[result.player_index].items()}
+        enemy.buildings = {slot: BUILDING_TYPES[kind]() for slot, kind in result.buildings[1 - result.player_index].items()}
         
         for resource, amount in result.resources.items():
             player.resources[Resource[resource]] = amount
@@ -439,7 +441,7 @@ class GameScene(scenes.Scene):
                 if kind is not BuildingKind.BANK:
                     self._show_action_rejection(ActionRejection.UNAVAILABLE)
                     return
-                if not self.game_state.player(0).can_afford_bank():
+                if not self.game_state.player(0).can_afford_building(Bank):
                     self._show_action_rejection(ActionRejection.NOT_ENOUGH_BUILDING_RESOURCES)
                     return
                 self.selected_slot = slot
@@ -500,8 +502,9 @@ class GameScene(scenes.Scene):
 
     def _draw_buildings(self):
         for side, slots in enumerate(self.building_slots):
-            buildings = self.game_state.player(side).buildings
-            if self.playback is not None:
+            if self.playback is None:
+                buildings = self.game_state.player(side).building_kinds
+            else:
                 result = self.playback.result
                 server_index = result.player_index if side == 0 else 1 - result.player_index
                 buildings = result.buildings[server_index]
@@ -518,7 +521,7 @@ class GameScene(scenes.Scene):
             draw_texture_rect(self.resource_icons[resource], icon, pixelated=True)
             label.text = f"${amount}" if resource is Resource.GOLD else str(amount)
             label.draw()
-        net_income = player.gold_income - player.gold_upkeep
+        net_income = player.resource_income(Resource.GOLD) - player.gold_upkeep
         self.net_income_label.text = f"{net_income:+d}/round"
         self.net_income_label.draw()
 
@@ -531,7 +534,7 @@ class GameScene(scenes.Scene):
         self._draw_castle_health()
         self._draw_buildings()
         for kind, slot in self.building_shop_slots.items():
-            if kind is not BuildingKind.BANK or not player.can_afford_bank():
+            if kind is not BuildingKind.BANK or not player.can_afford_building(Bank):
                 draw_rect_filled(slot, UNAFFORDABLE_SHOP_TINT)
         for resource, icon, label in self.bank_prices:
             draw_texture_rect(self.resource_icons[resource], icon, pixelated=True)

@@ -7,11 +7,12 @@ from typing import TYPE_CHECKING
 
 from msgspec import msgpack
 
-from shared.game.player_state import BANK_COST, BASE_RESOURCE_INCOME, BuildingKind, PlayerState, Resource
+from shared.game.player_state import PlayerState, Resource
 if TYPE_CHECKING:
     from .units.unit import Unit
 
 from .board_state import BoardState
+from .building import BUILDING_TYPES
 from .constants import BOARD_SIZE_X, BOARD_SIZE_Y, BUILDING_COLUMNS, BUILDING_ROWS, COMBAT_TICK_LIMIT
 from .player_action import ActionRejection, PlaceBuildingAction, PlaceUnitAction, PreparationAction, SellUnitAction
 
@@ -70,17 +71,18 @@ class GameState:
         return None
 
     def place_building(self, player: PlayerState, action: PlaceBuildingAction) -> ActionRejection | None:
-        if action.kind is not BuildingKind.BANK:
+        building_type = BUILDING_TYPES.get(action.kind)
+        if building_type is None:
             return ActionRejection.UNAVAILABLE
         if not 0 <= action.slot < BUILDING_COLUMNS * BUILDING_ROWS:
             return ActionRejection.INVALID_BUILDING_SLOT
         if action.slot in player.buildings:
             return ActionRejection.BUILDING_SLOT_OCCUPIED
-        if not player.can_afford_bank():
+        if not player.can_afford_building(building_type):
             return ActionRejection.NOT_ENOUGH_BUILDING_RESOURCES
-        for resource, amount in BANK_COST.items():
+        for resource, amount in building_type.COST.items():
             player.resources[resource] -= amount
-        player.buildings[action.slot] = action.kind
+        player.buildings[action.slot] = building_type()
         return None
 
     def replay_player_actions(
@@ -113,10 +115,8 @@ class GameState:
 
     def settle_round_economy(self, player: PlayerState) -> list[tuple[int, int]]:
         """Pay income and upkeep, returning the tiles of any dismissed units."""
-        for resource, income in BASE_RESOURCE_INCOME.items():
-            if resource is Resource.GOLD:
-                income = player.gold_income
-            player.resources[resource] += income
+        for resource in Resource:
+            player.resources[resource] += player.resource_income(resource)
         gold = player.resources[Resource.GOLD]
         upkeep = player.gold_upkeep
         dismissed = []
@@ -131,8 +131,6 @@ class GameState:
             dismissed.append(unit.get_board_position())
         player.resources[Resource.GOLD] = gold - upkeep
 
-        # TODO: Other resources
-        
         return dismissed
     
     def enemy_of_unit(self, unit: Unit) -> PlayerState:
