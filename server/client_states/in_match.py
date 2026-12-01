@@ -71,17 +71,18 @@ class InMatchState(ClientStateBase):
 
         first_resources = {resource.name: amount for resource, amount in candidate.player(0).resources.items()}
         second_resources = {resource.name: amount for resource, amount in candidate.player(1).resources.items()}
+        buildings = (candidate.player(0).buildings, candidate.player(1).buildings)
         first_player, second_player = lobby.players
         await asyncio.gather(
             first_player.conn.send(RoundResultEvent(
-                event.round_number, first_outcome, formations, first_resources, 0, combat.tick_hashes,
+                event.round_number, first_outcome, formations, first_resources, buildings, 0, combat.tick_hashes,
                 castle_damage=combat.castle_damage,
                 castle_health=candidate.player(0).castle_health,
                 enemy_castle_health=candidate.player(1).castle_health,
                 dismissed_units=dismissed[0],
             )),
             second_player.conn.send(RoundResultEvent(
-                event.round_number, second_outcome, formations, second_resources, 1, combat.tick_hashes,
+                event.round_number, second_outcome, formations, second_resources, buildings, 1, combat.tick_hashes,
                 castle_damage=combat.castle_damage,
                 castle_health=candidate.player(1).castle_health,
                 enemy_castle_health=candidate.player(0).castle_health,

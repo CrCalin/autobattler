@@ -7,13 +7,13 @@ from typing import TYPE_CHECKING
 
 from msgspec import msgpack
 
-from shared.game.player_state import BASE_RESOURCE_INCOME, PlayerState, Resource
+from shared.game.player_state import BANK_COST, BASE_RESOURCE_INCOME, BuildingKind, PlayerState, Resource
 if TYPE_CHECKING:
     from .units.unit import Unit
 
 from .board_state import BoardState
-from .constants import BOARD_SIZE_X, BOARD_SIZE_Y, COMBAT_TICK_LIMIT
-from .player_action import ActionRejection, PlaceUnitAction, PreparationAction, SellUnitAction
+from .constants import BOARD_SIZE_X, BOARD_SIZE_Y, BUILDING_COLUMNS, BUILDING_ROWS, COMBAT_TICK_LIMIT
+from .player_action import ActionRejection, PlaceBuildingAction, PlaceUnitAction, PreparationAction, SellUnitAction
 
 # A unit contending for a tile and the ticks remaining on its move timer.
 type MoveContender = tuple[Unit, int]
@@ -44,6 +44,8 @@ class GameState:
     def apply_player_action(self, player_index: int, action: PreparationAction) -> ActionRejection | None:
         from .units.unit import Unit
 
+        if isinstance(action, PlaceBuildingAction):
+            return self.place_building(self.player(player_index), action)
         if not isinstance(action, (PlaceUnitAction, SellUnitAction)):
             return ActionRejection.UNAVAILABLE
 
@@ -65,6 +67,20 @@ class GameState:
             self.add_unit(player, new_unit)
         elif unit is None or not self.sell_unit(player, unit):
             return ActionRejection.NO_UNIT_TO_SELL
+        return None
+
+    def place_building(self, player: PlayerState, action: PlaceBuildingAction) -> ActionRejection | None:
+        if action.kind is not BuildingKind.BANK:
+            return ActionRejection.UNAVAILABLE
+        if not 0 <= action.slot < BUILDING_COLUMNS * BUILDING_ROWS:
+            return ActionRejection.INVALID_BUILDING_SLOT
+        if action.slot in player.buildings:
+            return ActionRejection.BUILDING_SLOT_OCCUPIED
+        if not player.can_afford_bank():
+            return ActionRejection.NOT_ENOUGH_BUILDING_RESOURCES
+        for resource, amount in BANK_COST.items():
+            player.resources[resource] -= amount
+        player.buildings[action.slot] = action.kind
         return None
 
     def replay_player_actions(
@@ -98,6 +114,8 @@ class GameState:
     def settle_round_economy(self, player: PlayerState) -> list[tuple[int, int]]:
         """Pay income and upkeep, returning the tiles of any dismissed units."""
         for resource, income in BASE_RESOURCE_INCOME.items():
+            if resource is Resource.GOLD:
+                income = player.gold_income
             player.resources[resource] += income
         gold = player.resources[Resource.GOLD]
         upkeep = player.gold_upkeep

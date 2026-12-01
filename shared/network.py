@@ -2,6 +2,7 @@ from msgspec import Struct
 from enum import Enum
 
 from shared.game.player_action import ActionRejection, PreparationAction
+from shared.game.player_state import BuildingKind
 
 class EventBase(Struct, tag=True):
     pass
@@ -57,6 +58,8 @@ class RoundResultEvent(EventBase):
     # Player 0's tiles, then player 1's tiles, in server board coordinates.
     formations: tuple[list[tuple[int, int]], list[tuple[int, int]]]
     resources: dict[str, int] # Resource names and amounts for the receiving player.
+    # Building kinds by slot for player 0, then player 1.
+    buildings: tuple[dict[int, BuildingKind], dict[int, BuildingKind]]
     player_index: int
     tick_hashes: list[bytes]
     castle_damage: int # Damage dealt to the losing castle, or zero on a draw.

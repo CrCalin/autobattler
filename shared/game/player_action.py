@@ -1,7 +1,7 @@
 from enum import Enum
-from typing import Literal
-
 from msgspec import Struct
+
+from .player_state import BuildingKind
 
 
 class ActionRejection(Enum):
@@ -10,6 +10,9 @@ class ActionRejection(Enum):
     TILE_OCCUPIED = "Tile is occupied"
     NOT_ENOUGH_GOLD = "Not enough gold"
     NO_UNIT_TO_SELL = "No unit to sell"
+    INVALID_BUILDING_SLOT = "Choose one of your building slots"
+    BUILDING_SLOT_OCCUPIED = "Building slot is occupied"
+    NOT_ENOUGH_BUILDING_RESOURCES = "Not enough resources"
 
 
 class PlayerAction(Struct, tag=True):
@@ -30,12 +33,12 @@ class UpgradeUnitAction(PlayerAction):
 
 class PlaceBuildingAction(PlayerAction):
     slot: int
-    kind: Literal["bank", "lumber_mill", "mine"]
+    kind: BuildingKind
 
 
 class UpgradeBuildingAction(PlayerAction):
     slot: int
-    kind: Literal["bank", "lumber_mill", "mine"] | None = None
+    kind: BuildingKind | None = None
 
 
 type PreparationAction = (

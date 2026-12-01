@@ -2,8 +2,8 @@ import math
 from copy import deepcopy
 
 from arcade import (
-    LBWH, MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, Sprite, SpriteList, Text, color,
-    draw_rect_filled, draw_rect_outline,
+    LBWH, MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, Sprite, SpriteList, Text, XYWH, color,
+    draw_rect_filled, draw_rect_outline, draw_texture_rect, load_texture,
 )
 from arcade.gui import UIAnchorLayout, UIBoxLayout, UIFlatButton, UILabel
 from arcade.types import Rect
@@ -15,16 +15,20 @@ from client.scenes.combat_playback import CombatPlayback, ENEMY_OUTLINE, FRIENDL
 from client.scenes.game_objects.board import BOARD_HEIGHT, BOARD_WIDTH, Board
 from client.scenes.game_objects.units.unit_sprite import UnitSprite
 from client.ui_helpers import tree_from_dict
-from shared.game.constants import BOARD_SIZE_X, CASTLE_MAX_HEALTH
+from shared.game.constants import BOARD_SIZE_X, BUILDING_COLUMNS, BUILDING_ROWS, CASTLE_MAX_HEALTH
 from shared.game.game_state import GameState
 from shared.game.player_action import (
     ActionRejection, PlaceBuildingAction, PlaceUnitAction, PreparationAction, SellUnitAction,
     UpgradeBuildingAction, UpgradeUnitAction,
 )
-from shared.game.player_state import BASE_RESOURCE_INCOME, Resource
+from shared.game.player_state import BANK_COST, BuildingKind, Resource
 from shared.game.units.unit import Unit
 from shared.network import DisconnectEvent, ReadyEvent, ReadyResultEvent, RoundOutcome, RoundResultEvent
 from shared.utils import clamp
+
+BUILDING_SLOT_SIZE = 40
+BUILDING_ICON_SIZE = 32
+UNAFFORDABLE_SHOP_TINT = (32, 32, 32, 150)
 
 
 class GameScene(scenes.Scene):
@@ -63,6 +67,28 @@ class GameScene(scenes.Scene):
         )
         buildings_panel.center_x += buildings_panel.width / 2
         buildings_panel.center_y -= (GAME_HEIGHT - buy_menu_sprite.height) / 2 # Align it to the bottom of the screen
+        self.building_shop_slots = {
+            BuildingKind.BANK: LBWH(5, 25, 18, 18),
+            BuildingKind.LUMBER_MILL: LBWH(5, 5, 18, 18),
+            BuildingKind.MINE: LBWH(42, 25, 18, 18),
+        }
+        self.bank_texture = load_texture("client/assets/bank.png")
+        self.resource_icons = {
+            Resource.GOLD: load_texture("client/assets/coin.png"),
+            Resource.WOOD: load_texture("client/assets/wood.png"),
+            Resource.IRON: load_texture("client/assets/iron.png"),
+            Resource.GEMS: load_texture("client/assets/gem.png"),
+        }
+        # Each price stores its resource, icon rectangle, and amount label.
+        self.bank_prices: list[tuple[Resource, Rect, Text]] = []
+        price_bottom = 31 + (len(BANK_COST) - 1) * 4
+        for index, (resource, amount) in enumerate(BANK_COST.items()):
+            icon = LBWH(25, price_bottom - index * 8, 6, 6)
+            label = Text(
+                f"${amount}", icon.right + 2, icon.center_y,
+                font_size=6, font_name="Tiny5", anchor_y="center",
+            )
+            self.bank_prices.append((resource, icon, label))
         resource_panel = Sprite(
             "client/assets/resource_panel.png",
             scale=1,
@@ -108,8 +134,24 @@ class GameScene(scenes.Scene):
             Text("", bar.center_x, bar.bottom - 7, font_size=6, font_name="Tiny5", anchor_x="center", anchor_y="center")
             for bar in self.castle_health_bars
         ]
+        grid_margin = int((board_start_x - BUILDING_COLUMNS * BUILDING_SLOT_SIZE) / 2)
+        friendly_slots = [
+            LBWH(
+                grid_margin + column * BUILDING_SLOT_SIZE,
+                board_end_y + 1 + row * BUILDING_SLOT_SIZE,
+                BUILDING_SLOT_SIZE, BUILDING_SLOT_SIZE,
+            )
+            for row in reversed(range(BUILDING_ROWS))
+            for column in range(BUILDING_COLUMNS)
+        ]
+        enemy_slots = [LBWH(GAME_WIDTH - slot.right, slot.bottom, slot.width, slot.height) for slot in friendly_slots]
+        self.building_slots = [friendly_slots, enemy_slots]
         self.player_field = LBWH(board_start_x, board_end_y, BOARD_WIDTH / 2, BOARD_HEIGHT)
         self.enemy_field = LBWH(board.center_x, board_end_y, BOARD_WIDTH / 2, BOARD_HEIGHT)
+        self.enemy_building_area = LBWH(
+            self.enemy_field.right, board_end_y + 1,
+            GAME_WIDTH - self.enemy_field.right, BUILDING_ROWS * BUILDING_SLOT_SIZE,
+        )
         self.unit_shop_text = list[Text]()
         unit_price_text = f"Cost: ${Unit.COST}\nUpkeep: ${Unit.UPKEEP}"
         self.unit_shop_text.append(Text(
@@ -164,6 +206,11 @@ class GameScene(scenes.Scene):
         side_center_x = board_start_x / 2
         self.background.append(Sprite("client/background1.png", center_x=side_center_x, center_y=board.center_y))
         self.background.append(Sprite("client/background2.png", center_x=GAME_WIDTH - side_center_x, center_y=board.center_y))
+        building_grid = load_texture("client/assets/building_places.png")
+        grid_center_x = grid_margin + building_grid.width / 2
+        grid_center_y = board_end_y + 1 + building_grid.height / 2
+        self.background.append(Sprite(building_grid, center_x=grid_center_x, center_y=grid_center_y))
+        self.background.append(Sprite(building_grid, center_x=GAME_WIDTH - grid_center_x, center_y=grid_center_y))
         self.background.append(board)
         self.background.append(buy_menu_sprite)
         self.background.append(buildings_panel)
@@ -201,9 +248,9 @@ class GameScene(scenes.Scene):
             case UpgradeUnitAction():
                 return "upgraded fighter"
             case PlaceBuildingAction(kind=kind):
-                return f"placed {kind.replace('_', ' ')}"
+                return f"placed {kind.value.replace('_', ' ') if kind is not None else 'building'}"
             case UpgradeBuildingAction(kind=kind):
-                return f"upgraded {(kind or 'building').replace('_', ' ')}"
+                return f"upgraded {kind.value.replace('_', ' ') if kind is not None else 'building'}"
 
     def _reset_action_selection(self, *, clear_status: bool = False):
         self.selected_slot = None
@@ -287,9 +334,12 @@ class GameScene(scenes.Scene):
         self.ready_pending = False
         self.game_state = GameState()
         player = self.game_state.player(0)
+        enemy = self.game_state.player(1)
 
         player.castle_health = result.castle_health
-        self.game_state.player(1).castle_health = result.enemy_castle_health
+        enemy.castle_health = result.enemy_castle_health
+        player.buildings = result.buildings[result.player_index].copy()
+        enemy.buildings = result.buildings[1 - result.player_index].copy()
         
         for resource, amount in result.resources.items():
             player.resources[Resource[resource]] = amount
@@ -357,6 +407,17 @@ class GameScene(scenes.Scene):
                 self.selling = not self.selling
                 self.selected_slot = None
             return
+        for kind, slot in self.building_shop_slots.items():
+            if slot.point_in_rect((world_x, world_y)):
+                if kind is not BuildingKind.BANK:
+                    self._show_action_rejection(ActionRejection.UNAVAILABLE)
+                    return
+                if not self.game_state.player(0).can_afford_bank():
+                    self._show_action_rejection(ActionRejection.NOT_ENOUGH_BUILDING_RESOURCES)
+                    return
+                self.selected_slot = slot
+                self.selling = False
+                return
         for slot in self.shop_slots:
             if slot.point_in_rect((world_x, world_y)):
                 if not self.game_state.can_buy(self.game_state.player(0), Unit):
@@ -371,6 +432,13 @@ class GameScene(scenes.Scene):
                 self._reset_action_selection()
             return
         if self.selected_slot is None:
+            return
+        if self.selected_slot == self.building_shop_slots[BuildingKind.BANK]:
+            for index, slot in enumerate(self.building_slots[0]):
+                if slot.point_in_rect((world_x, world_y)):
+                    if self._record_action(PlaceBuildingAction(index, BuildingKind.BANK)):
+                        self._reset_action_selection()
+                    return
             return
         if self._record_action(PlaceUnitAction(Board.pos_to_cell(world_x, world_y))):
             self._reset_action_selection()
@@ -403,15 +471,34 @@ class GameScene(scenes.Scene):
         label.text = f"Castle {health} / {CASTLE_MAX_HEALTH}"
         label.draw()
 
+    def _draw_buildings(self):
+        for side, slots in enumerate(self.building_slots):
+            buildings = self.game_state.player(side).buildings
+            if self.playback is not None:
+                result = self.playback.result
+                server_index = result.player_index if side == 0 else 1 - result.player_index
+                buildings = result.buildings[server_index]
+            for index, slot in enumerate(slots):
+                if buildings.get(index) is BuildingKind.BANK:
+                    rect = XYWH(slot.center_x, slot.center_y, BUILDING_ICON_SIZE, BUILDING_ICON_SIZE)
+                    draw_texture_rect(self.bank_texture, rect, pixelated=True)
+
     def draw_scene(self):
         self.background.draw(pixelated=True)
-        if not self.game_state.can_buy(self.game_state.player(0), Unit):
-            for slot in self.shop_slots:
-                draw_rect_filled(slot, (32, 32, 32, 150))
-        self._draw_castle_health()
         player = self.game_state.player(0)
+        if not self.game_state.can_buy(player, Unit):
+            for slot in self.shop_slots:
+                draw_rect_filled(slot, UNAFFORDABLE_SHOP_TINT)
+        self._draw_castle_health()
+        self._draw_buildings()
+        for kind, slot in self.building_shop_slots.items():
+            if kind is not BuildingKind.BANK or not player.can_afford_bank():
+                draw_rect_filled(slot, UNAFFORDABLE_SHOP_TINT)
+        for resource, icon, label in self.bank_prices:
+            draw_texture_rect(self.resource_icons[resource], icon, pixelated=True)
+            label.draw()
         gold = player.resources[Resource.GOLD]
-        net_income = BASE_RESOURCE_INCOME[Resource.GOLD] - player.gold_upkeep
+        net_income = player.gold_income - player.gold_upkeep
         sign = "+" if net_income >= 0 else "-"
         self.gold_label.text = f"Gold ${gold}\n{sign}${abs(net_income)}/round"
         self.gold_label.draw()
@@ -421,6 +508,7 @@ class GameScene(scenes.Scene):
             self.playback.draw(self.castle_health_bars[0].center, self.castle_health_bars[1].center)
         if self.selected_slot is not None:
             draw_rect_filled(self.enemy_field, (255, 0, 0, 80))
+            draw_rect_filled(self.enemy_building_area, (255, 0, 0, 80))
             draw_rect_outline(self.selected_slot, color.WHITE)
         elif self.selling:
             draw_rect_filled(self.player_field, (255, 0, 0, 80))
