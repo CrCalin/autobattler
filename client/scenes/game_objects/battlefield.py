@@ -1,10 +1,10 @@
 from collections.abc import Iterable
 
-from arcade import LBWH, XYWH, Sprite, SpriteList, color, draw_rect_filled, draw_rect_outline, draw_texture_rect, load_texture
+from arcade import LBWH, XYWH, Sprite, SpriteList, Text, color, draw_rect_filled, draw_rect_outline, draw_texture_rect, load_texture
 
-from client.constants import GAME_HEIGHT, GAME_WIDTH
+from client.constants import FRIENDLY_OUTLINE, GAME_HEIGHT, GAME_WIDTH
 from client.scenes.game_objects.board import BOARD_CELLS_SIZE_X, BOARD_CELLS_SIZE_Y, BOARD_HEIGHT, BOARD_WIDTH, Board
-from client.scenes.game_objects.units.unit_sprite import UnitSprite
+from client.scenes.game_objects.units.unit_sprite import UnitHealthBars, UnitSprite
 from shared.game.building import BuildingKind
 from shared.game.constants import BOARD_SIZE_X, BOARD_SIZE_Y, BUILDING_COLUMNS, BUILDING_ROWS
 from shared.game.units.unit import Unit
@@ -16,6 +16,7 @@ _BUILDING_ICON_SIZE = 32
 class Battlefield:
     def __init__(self, background: SpriteList[Sprite]) -> None:
         self._unit_sprites = SpriteList[UnitSprite]()
+        self._health_bars = UnitHealthBars()
         board = Board()
         self.side_width = GAME_WIDTH / 2 - BOARD_WIDTH / 2
         board_end_y = GAME_HEIGHT - BOARD_HEIGHT
@@ -25,6 +26,8 @@ class Battlefield:
         self._init_placement_overlays(board_end_y, board.center_x)
         self._add_art(background, board, grid_margin, grid_bottom)
         self._building_textures = {BuildingKind.BANK: load_texture("client/assets/bank.png")}
+        # TODO: Show the building's actual level once building upgrades exist.
+        self._building_level_label = Text("1", 0, 0, font_name="Tiny5", font_size=6, anchor_x="right", anchor_y="bottom")
 
     def _init_building_slots(self, grid_margin: int, grid_bottom: float) -> None:
         friendly_slots = [
@@ -79,6 +82,7 @@ class Battlefield:
 
     def draw_units(self) -> None:
         self._unit_sprites.draw(pixelated=True)
+        self._health_bars.draw(self._unit_sprites, default_color=FRIENDLY_OUTLINE)
 
     def draw_buildings(self, friendly: dict[int, BuildingKind], enemy: dict[int, BuildingKind]) -> None:
         for slots, buildings in zip(self._building_slots, (friendly, enemy)):
@@ -88,6 +92,9 @@ class Battlefield:
                     slot = slots[index]
                     rect = XYWH(slot.center_x, slot.center_y, _BUILDING_ICON_SIZE, _BUILDING_ICON_SIZE)
                     draw_texture_rect(texture, rect, pixelated=True)
+                    self._building_level_label.x = slot.right - 1
+                    self._building_level_label.y = slot.bottom + 1
+                    self._building_level_label.draw()
 
     def draw_placement_overlay(self) -> None:
         draw_rect_filled(self._enemy_field, (255, 0, 0, 80))

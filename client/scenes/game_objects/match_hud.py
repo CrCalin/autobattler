@@ -4,8 +4,7 @@ from enum import Enum, auto
 from arcade import LBWH, Sprite, SpriteList, Text, Texture, color, draw_rect_filled, draw_rect_outline, draw_texture_rect
 from arcade.types import Rect
 
-from client.constants import GAME_HEIGHT, GAME_WIDTH
-from client.scenes.combat_playback import ENEMY_OUTLINE, FRIENDLY_OUTLINE
+from client.constants import ENEMY_OUTLINE, FRIENDLY_OUTLINE, GAME_HEIGHT, GAME_WIDTH
 from shared.game.constants import CASTLE_MAX_HEALTH
 from shared.game.player_state import PlayerState, Resource
 from shared.utils import clamp

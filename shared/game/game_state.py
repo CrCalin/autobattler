@@ -210,11 +210,10 @@ class GameState:
             combat.tick()
             tick_hashes.append(combat.combat_hash())
 
-        # TODO: Use each surviving unit's actual level once levels exist.
         if combat._player1.units and not combat._player2.units:
-            return CombatResult(0, tick_hashes, len(combat._player1.units))
+            return CombatResult(0, tick_hashes, sum(unit.level for unit in combat._player1.units))
         if combat._player2.units and not combat._player1.units:
-            return CombatResult(1, tick_hashes, len(combat._player2.units))
+            return CombatResult(1, tick_hashes, sum(unit.level for unit in combat._player2.units))
         return CombatResult(None, tick_hashes, 0)
     
     def tick(self) -> list[Attack]:
@@ -254,11 +253,10 @@ class GameState:
         return moves, attacks
 
     @staticmethod
-    def _move_priority(contender: MoveContender) -> tuple[int, int, float]:
+    def _move_priority(contender: MoveContender) -> tuple[int, int, int, float]:
         unit, remaining = contender
-        # Higher values win: sooner arrival, higher class priority, then farther from center.
-        # TODO: Compare unit levels after type and before distance once levels exist.
-        return -remaining, unit.unit_type, dist(unit.get_board_position(), _BOARD_CENTER)
+        # Higher values win: sooner arrival, higher class priority, higher level, then farther from center.
+        return -remaining, unit.unit_type, unit.level, dist(unit.get_board_position(), _BOARD_CENTER)
 
     def _move_winner(self, contenders: list[MoveContender]) -> Unit | None:
         contenders.sort(key=self._move_priority, reverse=True)

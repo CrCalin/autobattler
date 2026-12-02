@@ -6,8 +6,9 @@ from random import Random
 import arcade
 from PIL import Image
 
+from client.constants import ENEMY_OUTLINE, FRIENDLY_OUTLINE
 from client.scenes.game_objects.board import Board
-from client.scenes.game_objects.units.unit_sprite import UnitSprite
+from client.scenes.game_objects.units.unit_sprite import UnitHealthBars, UnitSprite
 from shared.game.constants import BOARD_SIZE_X, COMBAT_TICK_LIMIT, COMBAT_TICKS_PER_SECOND
 from shared.game.game_state import Attack, GameState
 from shared.game.units import UNIT_TYPES
@@ -22,13 +23,11 @@ _CASTLE_HIT_LIFETIME = 1
 _CASTLE_HIT_FADE_TIME = 0.5
 _CASTLE_HIT_INTERVAL = 0.2
 _CASTLE_ARROW_WIDTH = 3
-_CASTLE_ARROW_BASE_TINT = 0.55 # TODO: Interpolate to the full team color at max unit level.
+_CASTLE_ARROW_BASE_TINT = 0.55
+_CASTLE_ARROW_FULL_TINT_LEVEL = 5
 _ARROW_WIDTH = 1
 _ARROW_HEAD_LENGTH = 6
 _ARROW_HEAD_HALF_WIDTH = 3
-FRIENDLY_OUTLINE = (65, 155, 255)
-ENEMY_OUTLINE = (255, 70, 70)
-_HEALTH_BAR_WIDTH = 24
 
 
 # I dont have to deal with shaders yippie
@@ -54,6 +53,7 @@ class CombatPlayback:
         self._game_state = GameState()
         self._sprites = arcade.SpriteList[UnitSprite]()
         self._unit_sprites: dict[Unit, UnitSprite] = {}
+        self._health_bars = UnitHealthBars()
 
         self._hits: list[Hit] = []
 
@@ -138,14 +138,19 @@ class CombatPlayback:
     def castle_damage_shown(self) -> int:
         if self.castle_hit_started is None:
             return 0
-        count = int((self._elapsed - self.castle_hit_started) / _CASTLE_HIT_INTERVAL) + 1
-        return min(count, len(self._castle_attackers))
+        elapsed = self._elapsed - self.castle_hit_started
+        damage = 0
+        for index, attacker in enumerate(self._castle_attackers):
+            if elapsed < index * _CASTLE_HIT_INTERVAL:
+                break
+            damage += attacker.level
+        return damage
 
     def draw(self, castle_center: tuple[float, float], enemy_castle_center: tuple[float, float]) -> None:
         self._position_unit_sprites()
         self._sprites.draw(pixelated=True)
         self._draw_unit_hits()
-        self._draw_health_bars()
+        self._health_bars.draw(self._sprites)
         self._draw_castle_hits(castle_center, enemy_castle_center)
 
     def _position_unit_sprites(self) -> None:
@@ -179,22 +184,11 @@ class CombatPlayback:
             assert attacker.outline_color is not None
             self._draw_arrow(hit.start, hit.end, attacker.outline_color, alpha)
 
-    def _draw_health_bars(self) -> None:
-        for sprite in self._sprites:
-            assert sprite.outline_color is not None
-            left = round(sprite.center_x) - _HEALTH_BAR_WIDTH // 2
-            bottom = round(sprite.center_y - sprite.height / 2) - 1
-            fill = round((_HEALTH_BAR_WIDTH - 2) * clamp(sprite.unit.health_fraction, 0.0, 1.0))
-            arcade.draw_rect_filled(arcade.LBWH(left, bottom, _HEALTH_BAR_WIDTH, 3), arcade.color.BLACK)
-            if fill:
-                arcade.draw_rect_filled(arcade.LBWH(left + 1, bottom + 1, fill, 1), sprite.outline_color)
-
     def _draw_castle_hits(self, castle_center: tuple[float, float], enemy_castle_center: tuple[float, float]) -> None:
         if self.castle_hit_started is None:
             return
         destination = enemy_castle_center if self.result.outcome is RoundOutcome.WIN else castle_center
         team_color = FRIENDLY_OUTLINE if self.result.outcome is RoundOutcome.WIN else ENEMY_OUTLINE
-        red, green, blue = (round(255 + (channel - 255) * _CASTLE_ARROW_BASE_TINT) for channel in team_color)
         for index, attacker in enumerate(self._castle_attackers):
             age = self._elapsed - self.castle_hit_started - index * _CASTLE_HIT_INTERVAL
             if age < 0:
@@ -202,6 +196,9 @@ class CombatPlayback:
             if age < _CASTLE_HIT_LIFETIME:
                 alpha = round(255 * math.exp(-age / _CASTLE_HIT_FADE_TIME))
                 start = self._cell_position(attacker.get_board_position())
+                level_progress = clamp((attacker.level - 1) / (_CASTLE_ARROW_FULL_TINT_LEVEL - 1), 0.0, 1.0)
+                tint = _CASTLE_ARROW_BASE_TINT + (1 - _CASTLE_ARROW_BASE_TINT) * level_progress
+                red, green, blue = (round(255 + (channel - 255) * tint) for channel in team_color)
                 self._draw_arrow(start, destination, (red, green, blue), alpha, line_width=_CASTLE_ARROW_WIDTH)
 
     @staticmethod
