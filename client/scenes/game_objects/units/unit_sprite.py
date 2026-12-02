@@ -15,7 +15,7 @@ def outlined_texture(texture: Texture, color: tuple[int, int, int]) -> Texture:
     return Texture(Image.alpha_composite(outline, image))
 
 class UnitSprite(Sprite):
-    def __init__(self, unit: Unit, outline_color: tuple[int, int, int] | None = None):
+    def __init__(self, unit: Unit, outline_color: tuple[int, int, int] | None = None) -> None:
         x, y = Board.cell_to_pos(*unit.get_board_position())
         super().__init__(
             f"client/assets/{unit.unit_type.name.lower()}.png",

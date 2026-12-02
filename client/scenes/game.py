@@ -5,7 +5,7 @@ from arcade import (
     LBWH, MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, Sprite, SpriteList, Text, XYWH, color,
     draw_rect_filled, draw_rect_outline, draw_texture_rect, load_texture,
 )
-from arcade.gui import UIAnchorLayout, UIBoxLayout, UIFlatButton, UILabel
+from arcade.gui import UIAnchorLayout, UIBoxLayout, UIFlatButton, UILabel, UIOnClickEvent
 from arcade.types import Rect
 from websockets import ConnectionClosed
 
@@ -35,7 +35,7 @@ UNAFFORDABLE_SHOP_TINT = (32, 32, 32, 150)
 
 
 class GameScene(scenes.Scene):
-    def _init_game(self):
+    def _init_game(self) -> None:
         self.selected_slot: Rect | None = None
         self.selected_unit: Unit | None = None
         self.selling = False
@@ -48,7 +48,7 @@ class GameScene(scenes.Scene):
         self.ready_pending = False
         self.match_finished = False
 
-        self.background = SpriteList()
+        self.background: SpriteList[Sprite] = SpriteList()
         self._init_battlefield()
         buy_menu_sprite = self._init_unit_shop()
         self._init_building_shop(buy_menu_sprite)
@@ -56,7 +56,7 @@ class GameScene(scenes.Scene):
         self._init_upgrade_panel(buy_menu_sprite)
         self._init_resource_panel(buy_menu_sprite)
 
-    def _init_battlefield(self):
+    def _init_battlefield(self) -> None:
         board = Board()
         board_start_x = GAME_WIDTH / 2 - BOARD_WIDTH / 2
         board_end_y = GAME_HEIGHT - BOARD_HEIGHT
@@ -67,7 +67,7 @@ class GameScene(scenes.Scene):
         self._init_placement_overlays(board_start_x, board_end_y, board.center_x)
         self._add_battlefield_art(board, grid_margin, grid_bottom)
 
-    def _init_castle_health(self, board_start_x: float):
+    def _init_castle_health(self, board_start_x: float) -> None:
         # Castle UI is stored in local display order, friendly then enemy.
         castle_sides = (0, GAME_WIDTH - board_start_x)
         self.castle_health_backgrounds = [LBWH(x + 4, GAME_HEIGHT - 30, board_start_x - 8, 25) for x in castle_sides]
@@ -77,7 +77,7 @@ class GameScene(scenes.Scene):
             for bar in self.castle_health_bars
         ]
 
-    def _init_building_slots(self, grid_margin: int, grid_bottom: float):
+    def _init_building_slots(self, grid_margin: int, grid_bottom: float) -> None:
         friendly_slots = [
             LBWH(
                 grid_margin + column * BUILDING_SLOT_SIZE,
@@ -90,7 +90,7 @@ class GameScene(scenes.Scene):
         enemy_slots = [LBWH(GAME_WIDTH - slot.right, slot.bottom, slot.width, slot.height) for slot in friendly_slots]
         self.building_slots = [friendly_slots, enemy_slots]
 
-    def _init_placement_overlays(self, board_start_x: float, board_end_y: float, board_center_x: float):
+    def _init_placement_overlays(self, board_start_x: float, board_end_y: float, board_center_x: float) -> None:
         self.board_area = LBWH(board_start_x, board_end_y, BOARD_WIDTH, BOARD_HEIGHT)
         self.enemy_field = LBWH(board_center_x, board_end_y, BOARD_WIDTH / 2, BOARD_HEIGHT)
         self.player_building_area = LBWH(0, board_end_y + 1, board_start_x, BUILDING_ROWS * BUILDING_SLOT_SIZE)
@@ -99,7 +99,7 @@ class GameScene(scenes.Scene):
             GAME_WIDTH - self.enemy_field.right, BUILDING_ROWS * BUILDING_SLOT_SIZE,
         )
 
-    def _add_battlefield_art(self, board: Board, grid_margin: int, grid_bottom: float):
+    def _add_battlefield_art(self, board: Board, grid_margin: int, grid_bottom: float) -> None:
         side_center_x = self.board_area.left / 2
         self.background.append(Sprite("client/assets/background1.png", center_x=side_center_x, center_y=board.center_y))
         self.background.append(Sprite("client/assets/background2.png", center_x=GAME_WIDTH - side_center_x, center_y=board.center_y))
@@ -129,7 +129,7 @@ class GameScene(scenes.Scene):
         self.background.append(buy_menu_sprite)
         return buy_menu_sprite
 
-    def _init_unit_prices(self):
+    def _init_unit_prices(self) -> None:
         self.unit_shop_text = list[Text]()
         for unit_type, slot in self.shop_slots.items():
             unit_class = UNIT_TYPES.get(unit_type)
@@ -149,7 +149,7 @@ class GameScene(scenes.Scene):
             text.label.set_style("margin_bottom", -1)
             self.unit_shop_text.append(text)
 
-    def _init_building_shop(self, buy_menu_sprite: Sprite):
+    def _init_building_shop(self, buy_menu_sprite: Sprite) -> None:
         buildings_panel = Sprite(
             "client/assets/buildings_panel.png",
             scale=1,
@@ -167,7 +167,7 @@ class GameScene(scenes.Scene):
         self.building_price = Text("", 0, 0, font_size=6, font_name="Tiny5", anchor_y="center")
         self.background.append(buildings_panel)
 
-    def _load_resource_icons(self):
+    def _load_resource_icons(self) -> None:
         self.resource_icons = {
             Resource.GOLD: load_texture("client/assets/coin.png"),
             Resource.WOOD: load_texture("client/assets/wood.png"),
@@ -175,13 +175,13 @@ class GameScene(scenes.Scene):
             Resource.GEMS: load_texture("client/assets/gem.png"),
         }
 
-    def _init_upgrade_panel(self, buy_menu_sprite: Sprite):
+    def _init_upgrade_panel(self, buy_menu_sprite: Sprite) -> None:
         self.upgrade_panel = UpgradePanel(
             LBWH(buy_menu_sprite.center_x, 0, buy_menu_sprite.width / 2, buy_menu_sprite.height),
             self.resource_icons,
         )
 
-    def _init_resource_panel(self, buy_menu_sprite: Sprite):
+    def _init_resource_panel(self, buy_menu_sprite: Sprite) -> None:
         resource_panel = Sprite(
             "client/assets/resource_panel.png",
             scale=1,
@@ -196,7 +196,7 @@ class GameScene(scenes.Scene):
         self._init_status_label(resource_panel)
         self.background.append(resource_panel)
 
-    def _init_preparation_controls(self, panel_right: float):
+    def _init_preparation_controls(self, panel_right: float) -> None:
         self.ready_button = LBWH(panel_right - 39, 5, 34, 9)
         self.ready_label = Text(
             "Ready", self.ready_button.center_x, self.ready_button.center_y,
@@ -213,7 +213,7 @@ class GameScene(scenes.Scene):
             font_size=6, font_name="Tiny5", anchor_x="center", anchor_y="center",
         )
 
-    def _init_resource_balances(self, resource_left: float):
+    def _init_resource_balances(self, resource_left: float) -> None:
         gold_color = (255, 220, 140)
         balance_left = resource_left + 5
         self.net_income_label = Text(
@@ -233,14 +233,14 @@ class GameScene(scenes.Scene):
             )
             self.resource_balances[resource] = (icon, label)
 
-    def _init_status_label(self, resource_panel: Sprite):
+    def _init_status_label(self, resource_panel: Sprite) -> None:
         self.status = Text(
             "", resource_panel.center_x, resource_panel.center_y + resource_panel.height / 2 + 8,
             font_size=6, font_name="Tiny5", anchor_x="center", anchor_y="bottom",
             multiline=True, width=int(resource_panel.width) - 16, align="center",
         )
 
-    def _refresh_sprites(self):
+    def _refresh_sprites(self) -> None:
         self.unit_sprites.clear()
         self.unit_sprites.extend(UnitSprite(unit) for unit in self.game_state.player(0).units)
 
@@ -254,7 +254,7 @@ class GameScene(scenes.Scene):
         self._refresh_sprites()
         return True
 
-    def _restore_action_prefix(self, count: int):
+    def _restore_action_prefix(self, count: int) -> None:
         del self.player_actions[count:]
         self.game_state = deepcopy(self.preparation_start)
         failure = self.game_state.replay_player_actions(0, self.player_actions)
@@ -278,7 +278,7 @@ class GameScene(scenes.Scene):
             case UpgradeBuildingAction(kind=kind):
                 return f"upgraded {kind.value.replace('_', ' ') if kind is not None else 'building'}"
 
-    def _reset_action_selection(self, *, clear_status: bool = False):
+    def _reset_action_selection(self, *, clear_status: bool = False) -> None:
         self.selected_slot = None
         self.selected_unit = None
         self.upgrade_panel.clear()
@@ -286,15 +286,15 @@ class GameScene(scenes.Scene):
         if clear_status:
             self.status.text = ""
 
-    def _show_action_rejection(self, reason: ActionRejection):
+    def _show_action_rejection(self, reason: ActionRejection) -> None:
         self._reset_action_selection()
         self.status.text = reason.value
 
-    def _select_unit(self, unit: Unit):
+    def _select_unit(self, unit: Unit) -> None:
         self.selected_unit = unit
         self.upgrade_panel.show(f"{unit.unit_type.name.title()} Lv. {unit.level}", unit.available_upgrades())
 
-    def _submit_ready(self):
+    def _submit_ready(self) -> None:
         conn = self.game.conn
         if conn is None:
             self.game.attempt_reconnection()
@@ -308,7 +308,7 @@ class GameScene(scenes.Scene):
         self.ready_pending = True
         self.ready_label.text = "Sending"
 
-    def on_update(self, delta_time: float):
+    def on_update(self, delta_time: float) -> None:
         if self.match_finished or self.game.username is None:
             return
         conn = self.game.conn
@@ -319,7 +319,7 @@ class GameScene(scenes.Scene):
             self._handle_round_event(event)
         self._advance_playback(delta_time)
 
-    def _handle_round_event(self, event: Event):
+    def _handle_round_event(self, event: Event) -> None:
         if isinstance(event, (ReadyResultEvent, RoundResultEvent)) and event.round_number != self.round_number:
             raise RuntimeError(f"Received result for round {event.round_number}, expected {self.round_number}")
         if isinstance(event, ReadyResultEvent):
@@ -334,7 +334,7 @@ class GameScene(scenes.Scene):
         else:
             self.game.default_network_event_handler(event)
 
-    def _handle_ready_result(self, event: ReadyResultEvent):
+    def _handle_ready_result(self, event: ReadyResultEvent) -> None:
         if not self.ready_pending:
             raise RuntimeError("Received a Ready result without a pending submission")
         self.ready_pending = False
@@ -352,7 +352,7 @@ class GameScene(scenes.Scene):
         self.ready_label.text = "Ready"
         self.status.text = f"{action}: {event.reason.value}"
 
-    def _advance_playback(self, delta_time: float):
+    def _advance_playback(self, delta_time: float) -> None:
         if self.playback is None:
             return
         finished = self.playback.update(delta_time)
@@ -372,7 +372,7 @@ class GameScene(scenes.Scene):
         self._start_next_round(result)
         self._show_round_summary(result, mismatch_tick)
 
-    def _start_next_round(self, result: RoundResultEvent):
+    def _start_next_round(self, result: RoundResultEvent) -> None:
         self.playback = None
         self.round_number += 1
         self.ready_pending = False
@@ -383,7 +383,7 @@ class GameScene(scenes.Scene):
         self._reset_action_selection()
         self.ready_label.text = "Ready"
 
-    def _restore_round_state(self, result: RoundResultEvent):
+    def _restore_round_state(self, result: RoundResultEvent) -> None:
         self.game_state = GameState()
         player = self.game_state.player(0)
         enemy = self.game_state.player(1)
@@ -397,7 +397,7 @@ class GameScene(scenes.Scene):
             player.resources[Resource[resource]] = amount
         self._restore_friendly_formation(player, result)
 
-    def _restore_friendly_formation(self, player: PlayerState, result: RoundResultEvent):
+    def _restore_friendly_formation(self, player: PlayerState, result: RoundResultEvent) -> None:
         for entry in result.formations[result.player_index]:
             if entry.cell in result.dismissed_units:
                 continue
@@ -408,7 +408,7 @@ class GameScene(scenes.Scene):
             unit.apply_upgrades(entry.upgrades)
             self.game_state.add_unit(player, unit)
 
-    def _show_round_summary(self, result: RoundResultEvent, mismatch_tick: int | None):
+    def _show_round_summary(self, result: RoundResultEvent, mismatch_tick: int | None) -> None:
         self.status.text = f"Round {result.round_number}: {result.outcome.value.capitalize()}"
         if result.castle_damage:
             castle = "Enemy castle" if result.outcome is RoundOutcome.WIN else "Your castle"
@@ -418,7 +418,7 @@ class GameScene(scenes.Scene):
         if mismatch_tick is not None:
             self.status.text += f"\nDesync at tick {mismatch_tick}"
 
-    def _show_match_result(self, outcome: RoundOutcome):
+    def _show_match_result(self, outcome: RoundOutcome) -> None:
         self.match_finished = True
         title = "Victory" if outcome is RoundOutcome.WIN else "Defeat"
         menu_button = UIFlatButton(text="Main Menu", width=180, height=44)
@@ -436,10 +436,10 @@ class GameScene(scenes.Scene):
         })
         self.ui.add(anchor)
 
-    def _on_main_menu_click(self, _):
+    def _on_main_menu_click(self, _: UIOnClickEvent) -> None:
         self.game.set_scene(scenes.MainMenuScene())
 
-    def on_mouse_press(self, x: int, y: int, button: int, modifiers: int):
+    def on_mouse_press(self, x: int, y: int, button: int, modifiers: int) -> None:
         if self.match_finished or self.ready_pending or self.game_state.player(0).ready:
             return
         if button == MOUSE_BUTTON_RIGHT:
@@ -517,7 +517,7 @@ class GameScene(scenes.Scene):
                 return index
         return None
 
-    def _sell_at(self, point: tuple[float, float]):
+    def _sell_at(self, point: tuple[float, float]) -> None:
         index = self._friendly_building_slot_at(point)
         if index is not None:
             action = SellBuildingAction(index)
@@ -548,7 +548,7 @@ class GameScene(scenes.Scene):
                 return True
         return False
 
-    def _handle_unit_tile_click(self, cell: tuple[int, int]):
+    def _handle_unit_tile_click(self, cell: tuple[int, int]) -> None:
         cell_x, cell_y = cell
         if not (0 <= cell_x < BOARD_SIZE_X // 2 and 0 <= cell_y < BOARD_SIZE_Y):
             self._reset_action_selection()
@@ -566,7 +566,7 @@ class GameScene(scenes.Scene):
                     self._reset_action_selection()
                 return
 
-    def _draw_castle_health(self):
+    def _draw_castle_health(self) -> None:
         friendly_health = self.game_state.player(0).castle_health
         enemy_health = self.game_state.player(1).castle_health
         if self.playback is not None and self.playback.castle_hit_started is not None:
@@ -582,7 +582,7 @@ class GameScene(scenes.Scene):
         self._draw_castle_health_bar(0, friendly_health, FRIENDLY_OUTLINE)
         self._draw_castle_health_bar(1, enemy_health, ENEMY_OUTLINE)
 
-    def _draw_castle_health_bar(self, index: int, health: int, fill_color: tuple[int, int, int]):
+    def _draw_castle_health_bar(self, index: int, health: int, fill_color: tuple[int, int, int]) -> None:
         bar = self.castle_health_bars[index]
         fill_width = round((bar.width - 2) * clamp(health / CASTLE_MAX_HEALTH, 0.0, 1.0))
         draw_rect_filled(self.castle_health_backgrounds[index], (24, 24, 30))
@@ -594,7 +594,7 @@ class GameScene(scenes.Scene):
         label.text = f"Castle {health} / {CASTLE_MAX_HEALTH}"
         label.draw()
 
-    def _draw_buildings(self):
+    def _draw_buildings(self) -> None:
         for side, slots in enumerate(self.building_slots):
             if self.playback is None:
                 buildings = self.game_state.player(side).building_kinds
@@ -609,7 +609,7 @@ class GameScene(scenes.Scene):
                     rect = XYWH(slot.center_x, slot.center_y, BUILDING_ICON_SIZE, BUILDING_ICON_SIZE)
                     draw_texture_rect(texture, rect, pixelated=True)
 
-    def _draw_building_shop(self, player: PlayerState):
+    def _draw_building_shop(self, player: PlayerState) -> None:
         for kind, slot in self.building_shop_slots.items():
             building_type = BUILDING_TYPES.get(kind)
             if building_type is None or not player.can_afford(building_type.COST):
@@ -625,7 +625,7 @@ class GameScene(scenes.Scene):
                 self.building_price.text = f"${amount}"
                 self.building_price.draw()
 
-    def _draw_resource_balances(self, player: PlayerState):
+    def _draw_resource_balances(self, player: PlayerState) -> None:
         for resource, (icon, label) in self.resource_balances.items():
             amount = player.resources[resource]
             if resource is Resource.GEMS and amount == 0:
@@ -637,7 +637,7 @@ class GameScene(scenes.Scene):
         self.net_income_label.text = f"{net_income:+d}/round"
         self.net_income_label.draw()
 
-    def draw_scene(self):
+    def draw_scene(self) -> None:
         self.background.draw(pixelated=True)
         player = self.game_state.player(0)
         self._dim_unavailable_units(player)
@@ -655,19 +655,19 @@ class GameScene(scenes.Scene):
         if self.match_finished:
             draw_rect_filled(LBWH(0, 0, GAME_WIDTH, GAME_HEIGHT), (0, 0, 0, 185))
 
-    def _dim_unavailable_units(self, player: PlayerState):
+    def _dim_unavailable_units(self, player: PlayerState) -> None:
         for unit_type, slot in self.shop_slots.items():
             unit_class = UNIT_TYPES.get(unit_type)
             if unit_class is None or not self.game_state.can_buy(player, unit_class):
                 draw_rect_filled(slot, UNAFFORDABLE_SHOP_TINT)
 
-    def _draw_units(self):
+    def _draw_units(self) -> None:
         if self.playback is None:
             self.unit_sprites.draw(pixelated=True)
         else:
             self.playback.draw(self.castle_health_bars[0].center, self.castle_health_bars[1].center)
 
-    def _draw_selection(self):
+    def _draw_selection(self) -> None:
         if self.selected_slot is not None:
             draw_rect_filled(self.enemy_field, (255, 0, 0, 80))
             draw_rect_filled(self.enemy_building_area, (255, 0, 0, 80))
@@ -680,7 +680,7 @@ class GameScene(scenes.Scene):
             x, y = Board.cell_to_pos(*self.selected_unit.get_board_position())
             draw_rect_outline(XYWH(x + 2, y + 2, BOARD_CELLS_SIZE_X - 4, BOARD_CELLS_SIZE_Y - 4), color.WHITE)
 
-    def _draw_preparation_controls(self, player: PlayerState):
+    def _draw_preparation_controls(self, player: PlayerState) -> None:
         editing = not self.ready_pending and not player.ready
         self.undo_label.color = color.WHITE if editing and self.player_actions else color.GRAY
         draw_rect_outline(self.undo_button, self.undo_label.color)
@@ -692,7 +692,7 @@ class GameScene(scenes.Scene):
             draw_rect_outline(self.ready_button, color.WHITE)
             self.ready_label.draw()
 
-    def _draw_status(self):
+    def _draw_status(self) -> None:
         if not self.status.text:
             return
         width = self.status.width

@@ -8,7 +8,7 @@ from queue import Empty
 class MainMenuScene(scenes.Scene):
     _queueing: bool = False
 
-    def _init_ui(self):
+    def _init_ui(self) -> None:
         anchor = arcade.gui.UIAnchorLayout()
 
         vbox = arcade.gui.UIBoxLayout(
@@ -39,7 +39,7 @@ class MainMenuScene(scenes.Scene):
 
         self.ui.add(anchor)
 
-    def on_update(self, delta_time: float):
+    def on_update(self, delta_time: float) -> None:
         while True:
             try:
                 event = self.game.client_events.get_nowait()
@@ -60,7 +60,7 @@ class MainMenuScene(scenes.Scene):
                 case _:
                     self.game.default_network_event_handler(event)
 
-    def _on_queue_button_click(self, _):
+    def _on_queue_button_click(self, _: arcade.gui.UIOnClickEvent) -> None:
         if not self._queueing:
             self._queueing = True
 

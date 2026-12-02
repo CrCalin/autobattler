@@ -49,7 +49,7 @@ class Hit:
 
 
 class CombatPlayback:
-    def __init__(self, result: RoundResultEvent):
+    def __init__(self, result: RoundResultEvent) -> None:
         self.result = result
         self.game_state = GameState()
         self.sprites = arcade.SpriteList[UnitSprite]()
@@ -66,7 +66,7 @@ class CombatPlayback:
         for index, formation in enumerate(result.formations):
             self._load_formation(index, formation)
 
-    def _load_formation(self, player_index: int, formation: list[FormationUnit]):
+    def _load_formation(self, player_index: int, formation: list[FormationUnit]) -> None:
         player = self.game_state.player(player_index)
         outline = FRIENDLY_OUTLINE if player_index == self.result.player_index else ENEMY_OUTLINE
         for entry in formation:
@@ -97,7 +97,7 @@ class CombatPlayback:
         self.hits = [hit for hit in self.hits if self.elapsed - hit.tick * TIME_PER_TICK < HIT_LIFETIME]
         return False
 
-    def _advance_tick(self):
+    def _advance_tick(self) -> None:
         if self.mismatch_tick is None and not self._running():
             self.mismatch_tick = self.ticks + 1
         self.ticks += 1
@@ -106,13 +106,13 @@ class CombatPlayback:
         if self.mismatch_tick is None and self.game_state.combat_hash() != self.result.tick_hashes[self.ticks - 1]:
             self.mismatch_tick = self.ticks
 
-    def _record_unit_hits(self, attacks: list[Attack]):
+    def _record_unit_hits(self, attacks: list[Attack]) -> None:
         for attacker, target in attacks:
             start = self._cell_position(attacker.get_board_position())
             end = self._cell_position(target.get_board_position())
             self.hits.append(Hit(self.ticks, self.unit_sprites[attacker], self.unit_sprites[target], start, end))
 
-    def _remove_defeated_sprites(self):
+    def _remove_defeated_sprites(self) -> None:
         for sprite in tuple(self.sprites):
             if not sprite.unit.alive:
                 sprite.position = self._cell_position(sprite.unit.get_board_position())
@@ -141,14 +141,14 @@ class CombatPlayback:
         count = int((self.elapsed - self.castle_hit_started) / CASTLE_HIT_INTERVAL) + 1
         return min(count, len(self.castle_attackers))
 
-    def draw(self, castle_center: tuple[float, float], enemy_castle_center: tuple[float, float]):
+    def draw(self, castle_center: tuple[float, float], enemy_castle_center: tuple[float, float]) -> None:
         self._position_unit_sprites()
         self.sprites.draw(pixelated=True)
         self._draw_unit_hits()
         self._draw_health_bars()
         self._draw_castle_hits(castle_center, enemy_castle_center)
 
-    def _position_unit_sprites(self):
+    def _position_unit_sprites(self) -> None:
         running = self._running() and self.castle_hit_started is None
         fraction = clamp(self.elapsed / TIME_PER_TICK - self.ticks, 0.0, 1.0)
         for sprite in self.sprites:
@@ -163,7 +163,7 @@ class CombatPlayback:
                 y += (target_y - y) * progress # based on the progress of the movement
             sprite.position = (x, y)
 
-    def _draw_unit_hits(self):
+    def _draw_unit_hits(self) -> None:
         for hit in self.hits:
             age = max(0.0, self.elapsed - hit.tick * TIME_PER_TICK)
             MAX_OPACITY = 255 * 0.8
@@ -179,7 +179,7 @@ class CombatPlayback:
             assert attacker.outline_color is not None
             self._draw_arrow(hit.start, hit.end, attacker.outline_color, alpha)
 
-    def _draw_health_bars(self):
+    def _draw_health_bars(self) -> None:
         for sprite in self.sprites:
             assert sprite.outline_color is not None
             left = round(sprite.center_x) - HEALTH_BAR_WIDTH // 2
@@ -189,7 +189,7 @@ class CombatPlayback:
             if fill:
                 arcade.draw_rect_filled(arcade.LBWH(left + 1, bottom + 1, fill, 1), sprite.outline_color)
 
-    def _draw_castle_hits(self, castle_center: tuple[float, float], enemy_castle_center: tuple[float, float]):
+    def _draw_castle_hits(self, castle_center: tuple[float, float], enemy_castle_center: tuple[float, float]) -> None:
         if self.castle_hit_started is None:
             return
         destination = enemy_castle_center if self.result.outcome is RoundOutcome.WIN else castle_center
@@ -205,7 +205,7 @@ class CombatPlayback:
                 self._draw_arrow(start, destination, (red, green, blue), alpha, line_width=CASTLE_ARROW_WIDTH)
 
     @staticmethod
-    def _draw_arrow(start: tuple[float, float], end: tuple[float, float], color: tuple[int, int, int], alpha: int, line_width: float = ARROW_WIDTH):
+    def _draw_arrow(start: tuple[float, float], end: tuple[float, float], color: tuple[int, int, int], alpha: int, line_width: float = ARROW_WIDTH) -> None:
         x, y = end
         distance = math.dist(start, end)
         dx, dy = (x - start[0]) / distance, (y - start[1]) / distance

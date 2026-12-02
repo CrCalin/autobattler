@@ -1,6 +1,6 @@
 from functools import partial
 
-from arcade.gui import UIAnchorLayout, UIBoxLayout, UIFlatButton, UILabel, UIInputText
+from arcade.gui import UIAnchorLayout, UIBoxLayout, UIFlatButton, UILabel, UIInputText, UIOnClickEvent
 import arcade.color
 
 from client.gui.single_line_input import SingleLineInput
@@ -11,7 +11,7 @@ from shared.validation import check_username
 from client.ui_helpers import tree_from_dict
 
 class AuthenticateScene(scenes.Scene):
-    def _init_ui(self):
+    def _init_ui(self) -> None:
         anchor = UIAnchorLayout()
         
         vbox = UIBoxLayout(
@@ -72,11 +72,11 @@ class AuthenticateScene(scenes.Scene):
 
         self.ui.add(anchor)
 
-    def on_show_view(self):
+    def on_show_view(self) -> None:
         super().on_show_view()
         self.username_input.activate()
 
-    def attempt_login(self, event):
+    def attempt_login(self, event: UIOnClickEvent | None) -> None:
         print(f"Attempting to login with username: {self.username_input.text}")
 
         if (reason := check_username(self.username_input.text)) != "ok":
@@ -92,7 +92,7 @@ class AuthenticateScene(scenes.Scene):
 
         self.button.disabled = True
 
-    def on_key_press(self, symbol, modifiers): # TODO: REMOVE THIS IN FINAL BUILD
+    def on_key_press(self, symbol: int, modifiers: int) -> None: # TODO: REMOVE THIS IN FINAL BUILD
         if not debug:
             print("REMOVE THIS IN FINAL BUILD")
             return
@@ -100,7 +100,7 @@ class AuthenticateScene(scenes.Scene):
             self.game.username = None
             self.game.set_scene(scenes.GameScene())
 
-    def on_update(self, delta_time: float):
+    def on_update(self, delta_time: float) -> None:
         if self.game.conn is None:
             self.game.attempt_reconnection()
             return

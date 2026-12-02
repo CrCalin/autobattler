@@ -17,7 +17,7 @@ class Fighter(Unit):
         UpgradeId.FIGHTER_DAMAGE: Upgrade("Power Strike", f"+{DAMAGE_BONUS} damage", {Resource.WOOD: 2}),
     }
 
-    def __init__(self, position: tuple[int, int], game_state: GameState):
+    def __init__(self, position: tuple[int, int], game_state: GameState) -> None:
         self._move_speed = 10
         self._range = 1.5
 
@@ -28,7 +28,7 @@ class Fighter(Unit):
         self._defense = 0
         super().__init__(position, game_state)
 
-    def _apply_upgrade_effect(self, upgrade: UpgradeId):
+    def _apply_upgrade_effect(self, upgrade: UpgradeId) -> None:
         match upgrade:
             case UpgradeId.FIGHTER_DAMAGE:
                 self._damage += DAMAGE_BONUS

@@ -6,7 +6,7 @@ if TYPE_CHECKING:
     from .units.unit import Unit
 
 class BoardState:
-    def __init__(self):
+    def __init__(self) -> None:
         self._units: list[list[Unit | None]] = [
             [None] * BOARD_SIZE_Y for _ in range(BOARD_SIZE_X)
         ]
@@ -15,10 +15,10 @@ class BoardState:
         x, y = cell
         return self._units[x][y]
 
-    def add_unit(self, unit: Unit):
+    def add_unit(self, unit: Unit) -> None:
         x, y = unit.get_board_position()
         self._units[x][y] = unit
     
-    def remove_unit(self, unit: Unit):
+    def remove_unit(self, unit: Unit) -> None:
         x, y = unit.get_board_position()
         self._units[x][y] = None

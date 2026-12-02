@@ -10,7 +10,7 @@ from shared.network import MatchMadeEvent
 
 
 class Lobby:
-    def __init__(self, players: tuple[ClientInfo, ClientInfo]):
+    def __init__(self, players: tuple[ClientInfo, ClientInfo]) -> None:
         # Tuple order matches the player indexes in GameState.
         self.players = players
         self.game_state = GameState()
@@ -22,11 +22,11 @@ class ServerState:
     _matchmaking_queue: list[str] = []
     _lobbies: dict[ClientInfo, Lobby] = {}
 
-    def add_client(self, client: ClientInfo):
+    def add_client(self, client: ClientInfo) -> None:
         if client.username is not None:
             self._clients[client.username] = client
 
-    def remove_client(self, client: ClientInfo):
+    def remove_client(self, client: ClientInfo) -> None:
         self._lobbies.pop(client, None)
         if client.username is not None:
             if client.username in self._matchmaking_queue:
@@ -37,7 +37,7 @@ class ServerState:
     def get_clients(self) -> list[str]:
         return list(self._clients.keys())
 
-    async def add_to_matchmaking_queue(self, username: str):
+    async def add_to_matchmaking_queue(self, username: str) -> None:
         # The only reason this "matchmaking queue" is a list, is because i'm gonna pretend it's a more complex matchmaking system
         # It just matches the first two players to click the "ready to play" button.
         self._matchmaking_queue.append(username)
@@ -61,10 +61,10 @@ class ServerState:
     def get_lobby(self, client: ClientInfo) -> Lobby:
         return self._lobbies[client]
 
-    def finish_match(self, lobby: Lobby):
+    def finish_match(self, lobby: Lobby) -> None:
         for player in lobby.players:
             self._lobbies.pop(player, None)
             player.server_event = ServerEvent.MATCH_ENDED
 
-    def remove_from_matchmaking_queue(self, username: str):
+    def remove_from_matchmaking_queue(self, username: str) -> None:
         self._matchmaking_queue.remove(username)

@@ -16,18 +16,18 @@ class UpgradeOption:
 
 
 class UpgradePanel:
-    def __init__(self, rect: Rect, resource_icons: dict[Resource, Texture]):
+    def __init__(self, rect: Rect, resource_icons: dict[Resource, Texture]) -> None:
         self.rect = rect
         self.resource_icons = resource_icons
         self.title = Text("", rect.left + 5, rect.top - 7, font_name="Tiny5", font_size=6, anchor_y="center")
         self.cost_amount = Text("", 0, 0, font_name="Tiny5", font_size=6, anchor_y="center")
         self.options: dict[UpgradeId, UpgradeOption] = {}
 
-    def clear(self):
+    def clear(self) -> None:
         self.title.text = ""
         self.options.clear()
 
-    def show(self, title: str, upgrades: dict[UpgradeId, Upgrade]):
+    def show(self, title: str, upgrades: dict[UpgradeId, Upgrade]) -> None:
         self.clear()
         self.title.text = title
         for index, (key, upgrade) in enumerate(upgrades.items()):
@@ -44,7 +44,7 @@ class UpgradePanel:
                 return key
         return None
 
-    def draw(self, player: PlayerState, disabled_tint: tuple[int, int, int, int]):
+    def draw(self, player: PlayerState, disabled_tint: tuple[int, int, int, int]) -> None:
         if self.title.text:
             self.title.draw()
         for option in self.options.values():

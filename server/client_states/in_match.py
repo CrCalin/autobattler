@@ -50,7 +50,7 @@ class InMatchState(ClientStateBase):
         await self._play_round(lobby, server_state, event.round_number)
         return self
 
-    async def _play_round(self, lobby: Lobby, server_state: ServerState, round_number: int):
+    async def _play_round(self, lobby: Lobby, server_state: ServerState, round_number: int) -> None:
         state = lobby.game_state
         combat = await asyncio.to_thread(GameState.simulate_combat, state)
         formations = (self._capture_formation(state.player(0)), self._capture_formation(state.player(1)))
@@ -86,7 +86,7 @@ class InMatchState(ClientStateBase):
     async def _send_round_results(
         self, lobby: Lobby, round_number: int, combat: CombatResult, formations: Formations,
         dismissed: list[list[tuple[int, int]]],
-    ):
+    ) -> None:
         state = lobby.game_state
         first_result = self._make_round_result(state, round_number, combat, formations, dismissed[0], player_index=0)
         second_result = self._make_round_result(state, round_number, combat, formations, dismissed[1], player_index=1)

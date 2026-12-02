@@ -59,7 +59,7 @@ class Unit:
     _defense: int
 
     _game_state: GameState
-    def __init__(self, position: tuple[int, int], game_state: GameState):
+    def __init__(self, position: tuple[int, int], game_state: GameState) -> None:
         self._board_position = position
         self.starting_position = position
         self._game_state = game_state
@@ -78,7 +78,7 @@ class Unit:
             if upgrade.prerequisite is last_upgrade and key not in self.upgrades
         }
 
-    def apply_upgrades(self, upgrades: Sequence[UpgradeId]):
+    def apply_upgrades(self, upgrades: Sequence[UpgradeId]) -> None:
         for upgrade in upgrades:
             if upgrade not in self.available_upgrades():
                 raise ValueError(f"{upgrade.name} is unavailable for {self.unit_type.name}")
@@ -146,21 +146,21 @@ class Unit:
     def health_fraction(self) -> float:
         return self._health / self._max_health
 
-    def move_to(self, destination: tuple[int, int]):
+    def move_to(self, destination: tuple[int, int]) -> None:
         board = self._game_state.board
         board.remove_unit(self)
         self._board_position = destination
         board.add_unit(self)
 
-    def cancel_move(self, unavailable: set[tuple[int, int]]):
+    def cancel_move(self, unavailable: set[tuple[int, int]]) -> None:
         self.update_action(unavailable)
 
-    def attack(self, target: Unit):
+    def attack(self, target: Unit) -> None:
         target.take_damage(self._damage)
         if not self.in_range(target):
             self._target = None # This is a bandaid fix, but it works
 
-    def update_action(self, unavailable: set[tuple[int, int]] | None = None):
+    def update_action(self, unavailable: set[tuple[int, int]] | None = None) -> None:
         if self._target is None or not self._target.alive:
             self._target = self.find_target()
         if self._target is None:
@@ -228,7 +228,7 @@ class Unit:
     def _empty_neighbors(self, cell: tuple[int, int], unavailable: set[tuple[int, int]] | None) -> list[tuple[int, int]]:
         board = self._game_state.board
         x, y = cell
-        neighbors = []
+        neighbors: list[tuple[int, int]] = []
         for nx, ny in ((x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)):
             if unavailable is not None and (nx, ny) in unavailable:
                 continue
@@ -257,6 +257,6 @@ class Unit:
         closest = min(neighbors, key=partial(math.dist, target), default=start)
         return closest if math.dist(closest, target) < math.dist(start, target) else start
     
-    def take_damage(self, damage: int):
+    def take_damage(self, damage: int) -> None:
         damage = max(damage - self._defense, 1)
         self._health -= damage

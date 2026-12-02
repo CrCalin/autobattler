@@ -1,13 +1,13 @@
 import arcade
-from arcade.gui import UIInputText, UIKeyPressEvent, UITextInputEvent
+from arcade.gui import UIEvent, UIInputText, UIKeyPressEvent, UITextInputEvent
 from dataclasses import replace
 
 
 class SingleLineInput(UIInputText):
-    def on_submit(self):
+    def on_submit(self) -> None:
         pass
 
-    def on_event(self, event):
+    def on_event(self, event: UIEvent) -> bool | None:
         if self.active:
             if isinstance(event, UIKeyPressEvent):
                 if event.symbol in (arcade.key.ENTER, arcade.key.NUM_ENTER):

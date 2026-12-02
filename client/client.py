@@ -12,7 +12,7 @@ from client.client_event import ClientEvent
 
 
 class GameWindow(arcade.Window):
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__(WINDOW_WIDTH, WINDOW_HEIGHT, title="Autobattler", resizable=True, center_window=True, antialiasing=False)
         self.conn: GameConnection | None = None
 
@@ -42,13 +42,13 @@ class GameWindow(arcade.Window):
 
         arcade.load_font("client/assets/Tiny5.ttf")
 
-    def connect(self):
+    def connect(self) -> None:
         threading.Thread(
             target=self._connection_handler,
             daemon=True,
         ).start()
 
-    def _connection_handler(self):
+    def _connection_handler(self) -> None:
         try:
             with connect("ws://localhost:8765") as ws:
                 self.conn = GameConnection(ws)
@@ -61,14 +61,14 @@ class GameWindow(arcade.Window):
         except ConnectionClosed:
             self.client_events.put(ClientEvent.DISCONNECTED)
 
-    def set_scene(self, scene: scenes.Scene):
+    def set_scene(self, scene: scenes.Scene) -> None:
         self.show_view(scene)
 
-    def attempt_reconnection(self):
+    def attempt_reconnection(self) -> None:
         if self.conn is None:
             self.set_scene(scenes.ConnectScene())
 
-    def default_network_event_handler(self, event: Event):
+    def default_network_event_handler(self, event: Event) -> None:
         match event:
             case MessageEvent(message):
                 if shared.utils.debug:
@@ -79,13 +79,13 @@ class GameWindow(arcade.Window):
             case _:
                 pass
 
-    def default_client_event_handler(self, event: ClientEvent):
+    def default_client_event_handler(self, event: ClientEvent) -> None:
         match event:
             case ClientEvent.DISCONNECTED:
                 self.attempt_reconnection()
             case _:
                 pass
 
-    def on_resize(self, width, height):
+    def on_resize(self, width: int, height: int) -> None:
         super().on_resize(width, height)
         self.camera.match_window(projection=False, aspect=GAME_WIDTH / GAME_HEIGHT)

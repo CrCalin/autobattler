@@ -1,10 +1,10 @@
 debug: bool = True
 
 
-def px_to_pt(px):
+def px_to_pt(px: float) -> float:
     return px * 0.75
 
-def pt_to_px(pt):
+def pt_to_px(pt: float) -> float:
     return pt / 0.75
 
 

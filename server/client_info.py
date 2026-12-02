@@ -6,5 +6,5 @@ class ClientInfo:
     username: str | None = None
     server_event: ServerEvent | None = None
 
-    def __init__(self, conn: GameConnection):
+    def __init__(self, conn: GameConnection) -> None:
         self.conn = conn

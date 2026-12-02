@@ -40,7 +40,7 @@ class GameState:
     _player1: PlayerState
     _player2: PlayerState
 
-    def __init__(self):
+    def __init__(self) -> None:
         self._board = BoardState()
         self._player1 = PlayerState()
         self._player2 = PlayerState()
@@ -136,11 +136,11 @@ class GameState:
                 return index, reason
         return None
 
-    def add_unit(self, player: PlayerState, unit: Unit):
+    def add_unit(self, player: PlayerState, unit: Unit) -> None:
         player.units.append(unit)
         self._board.add_unit(unit)
 
-    def remove_unit(self, player: PlayerState, unit: Unit):
+    def remove_unit(self, player: PlayerState, unit: Unit) -> None:
         player.units.remove(unit)
         self._board.remove_unit(unit)
 
@@ -164,7 +164,7 @@ class GameState:
     def _collect_gold_upkeep(self, player: PlayerState) -> list[tuple[int, int]]:
         gold = player.resources[Resource.GOLD]
         upkeep = player.gold_upkeep
-        dismissed = []
+        dismissed: list[tuple[int, int]] = []
         # Dismiss the newest recruits first.
         for unit in reversed(player.units.copy()):
             if upkeep <= gold:
@@ -193,7 +193,7 @@ class GameState:
             [unit.combat_state() for unit in sorted(player.units, key=lambda unit: unit.starting_position)]
             for player in (self._player1, self._player2)
         ]
-        board = []
+        board: list[tuple[int, int] | None] = []
         for x in range(BOARD_SIZE_X):
             for y in range(BOARD_SIZE_Y):
                 unit = self._board.unit_at((x, y))
@@ -203,7 +203,7 @@ class GameState:
     @staticmethod
     def simulate_combat(game_state: GameState, tick_limit: int = COMBAT_TICK_LIMIT) -> CombatResult:
         combat = deepcopy(game_state)
-        tick_hashes = []
+        tick_hashes: list[bytes] = []
         for _ in range(tick_limit):
             if not combat._player1.units or not combat._player2.units:
                 break
@@ -282,19 +282,19 @@ class GameState:
         return completed, canceled_moves
 
     @staticmethod
-    def _apply_attacks(attacks: list[Attack]):
+    def _apply_attacks(attacks: list[Attack]) -> None:
         # Apply each hit separately so armor and minimum damage apply per attack.
         for attacker, target in attacks:
             attacker.attack(target)
 
-    def _remove_dead_units(self):
+    def _remove_dead_units(self) -> None:
         for player in (self._player1, self._player2):
             for unit in player.units.copy():
                 if not unit.alive:
                     self._board.remove_unit(unit)
                     player.units.remove(unit)
 
-    def _resolve_move_reservations(self, canceled_moves: dict[Unit, tuple[int, int]]):
+    def _resolve_move_reservations(self, canceled_moves: dict[Unit, tuple[int, int]]) -> None:
         # A move holds its reservation until it finishes or loses to another contender.
         # Keep rejected tiles blocked for that unit until this tick finishes.
         unavailable: dict[Unit, set[tuple[int, int]]] = {} # This only exists because the loop can go multiple times, and we dont want to check the same tile multiple times

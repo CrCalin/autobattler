@@ -30,7 +30,7 @@ BASE_RESOURCE_INCOME: dict[Resource, int] = {
 class PlayerState:
     units: list[Unit]
 
-    def __init__(self):
+    def __init__(self) -> None:
         self.units = []
         self.buildings: dict[int, Building] = {}
         self.castle_health = CASTLE_MAX_HEALTH

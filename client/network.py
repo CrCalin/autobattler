@@ -11,7 +11,7 @@ class GameConnection:
         self.inbox: Queue[Event] = Queue()
 
         self.encoder = msgpack.Encoder()
-        self.decoder = msgpack.Decoder(type=Event)
+        self.decoder: msgpack.Decoder[Event] = msgpack.Decoder(type=Event)
 
     def receive_all(self) -> None:
         try:

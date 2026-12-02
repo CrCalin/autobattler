@@ -14,7 +14,7 @@ BOARD_CELLS_SIZE_X = BOARD_WIDTH / BOARD_SIZE_X
 BOARD_CELLS_SIZE_Y = BOARD_HEIGHT / BOARD_SIZE_Y
 
 class Board(Sprite):
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__(
             "client/assets/board.png",
             scale=1,

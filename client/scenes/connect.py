@@ -5,12 +5,12 @@ from queue import Empty
 from client.client_event import ClientEvent
 
 class ConnectScene(Scene):
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__()
 
         self.game.connect()
 
-    def _init_ui(self):
+    def _init_ui(self) -> None:
         anchor = arcade.gui.UIAnchorLayout()
 
         self.label = arcade.gui.UILabel(
@@ -22,7 +22,7 @@ class ConnectScene(Scene):
 
         self.ui.add(anchor)
 
-    def on_update(self, delta_time: float):
+    def on_update(self, delta_time: float) -> None:
         while True:
             try:
                 event = self.game.client_events.get_nowait()
