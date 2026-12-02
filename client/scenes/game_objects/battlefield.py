@@ -1,0 +1,104 @@
+from collections.abc import Iterable
+
+from arcade import LBWH, XYWH, Sprite, SpriteList, color, draw_rect_filled, draw_rect_outline, draw_texture_rect, load_texture
+
+from client.constants import GAME_HEIGHT, GAME_WIDTH
+from client.scenes.game_objects.board import BOARD_CELLS_SIZE_X, BOARD_CELLS_SIZE_Y, BOARD_HEIGHT, BOARD_WIDTH, Board
+from client.scenes.game_objects.units.unit_sprite import UnitSprite
+from shared.game.building import BuildingKind
+from shared.game.constants import BOARD_SIZE_X, BOARD_SIZE_Y, BUILDING_COLUMNS, BUILDING_ROWS
+from shared.game.units.unit import Unit
+
+_BUILDING_SLOT_SIZE = 40
+_BUILDING_ICON_SIZE = 32
+
+
+class Battlefield:
+    def __init__(self, background: SpriteList[Sprite]) -> None:
+        self._unit_sprites = SpriteList[UnitSprite]()
+        board = Board()
+        self.side_width = GAME_WIDTH / 2 - BOARD_WIDTH / 2
+        board_end_y = GAME_HEIGHT - BOARD_HEIGHT
+        grid_margin = int((self.side_width - BUILDING_COLUMNS * _BUILDING_SLOT_SIZE) / 2)
+        grid_bottom = board_end_y + 1
+        self._init_building_slots(grid_margin, grid_bottom)
+        self._init_placement_overlays(board_end_y, board.center_x)
+        self._add_art(background, board, grid_margin, grid_bottom)
+        self._building_textures = {BuildingKind.BANK: load_texture("client/assets/bank.png")}
+
+    def _init_building_slots(self, grid_margin: int, grid_bottom: float) -> None:
+        friendly_slots = [
+            LBWH(
+                grid_margin + column * _BUILDING_SLOT_SIZE,
+                grid_bottom + row * _BUILDING_SLOT_SIZE,
+                _BUILDING_SLOT_SIZE, _BUILDING_SLOT_SIZE,
+            )
+            for row in reversed(range(BUILDING_ROWS))
+            for column in range(BUILDING_COLUMNS)
+        ]
+        enemy_slots = [LBWH(GAME_WIDTH - slot.right, slot.bottom, slot.width, slot.height) for slot in friendly_slots]
+        self._building_slots = [friendly_slots, enemy_slots]
+
+    def _init_placement_overlays(self, board_end_y: float, board_center_x: float) -> None:
+        self._board_area = LBWH(self.side_width, board_end_y, BOARD_WIDTH, BOARD_HEIGHT)
+        self._enemy_field = LBWH(board_center_x, board_end_y, BOARD_WIDTH / 2, BOARD_HEIGHT)
+        self._player_building_area = LBWH(0, board_end_y + 1, self.side_width, BUILDING_ROWS * _BUILDING_SLOT_SIZE)
+        self._enemy_building_area = LBWH(
+            self._enemy_field.right, board_end_y + 1,
+            GAME_WIDTH - self._enemy_field.right, BUILDING_ROWS * _BUILDING_SLOT_SIZE,
+        )
+
+    def _add_art(self, background: SpriteList[Sprite], board: Board, grid_margin: int, grid_bottom: float) -> None:
+        side_center_x = self.side_width / 2
+        background.append(Sprite("client/assets/background1.png", center_x=side_center_x, center_y=board.center_y))
+        background.append(Sprite("client/assets/background2.png", center_x=GAME_WIDTH - side_center_x, center_y=board.center_y))
+        building_grid = load_texture("client/assets/building_places.png")
+        grid_center_x = grid_margin + building_grid.width / 2
+        grid_center_y = grid_bottom + building_grid.height / 2
+        background.append(Sprite(building_grid, center_x=grid_center_x, center_y=grid_center_y))
+        background.append(Sprite(building_grid, center_x=GAME_WIDTH - grid_center_x, center_y=grid_center_y))
+        background.append(board)
+
+    @staticmethod
+    def friendly_cell_at(point: tuple[float, float]) -> tuple[int, int] | None:
+        x, y = Board.pos_to_cell(*point)
+        if 0 <= x < BOARD_SIZE_X // 2 and 0 <= y < BOARD_SIZE_Y:
+            return x, y
+        return None
+
+    def friendly_building_slot_at(self, point: tuple[float, float]) -> int | None:
+        # You'd think building slots would be implemented using the Board class, but i'm very very lazy
+        for index, slot in enumerate(self._building_slots[0]):
+            if slot.point_in_rect(point):
+                return index
+        return None
+
+    def refresh_units(self, units: Iterable[Unit]) -> None:
+        self._unit_sprites.clear()
+        self._unit_sprites.extend(UnitSprite(unit) for unit in units)
+
+    def draw_units(self) -> None:
+        self._unit_sprites.draw(pixelated=True)
+
+    def draw_buildings(self, friendly: dict[int, BuildingKind], enemy: dict[int, BuildingKind]) -> None:
+        for slots, buildings in zip(self._building_slots, (friendly, enemy)):
+            for index, kind in buildings.items():
+                texture = self._building_textures.get(kind)
+                if texture is not None:
+                    slot = slots[index]
+                    rect = XYWH(slot.center_x, slot.center_y, _BUILDING_ICON_SIZE, _BUILDING_ICON_SIZE)
+                    draw_texture_rect(texture, rect, pixelated=True)
+
+    def draw_placement_overlay(self) -> None:
+        draw_rect_filled(self._enemy_field, (255, 0, 0, 80))
+        draw_rect_filled(self._enemy_building_area, (255, 0, 0, 80))
+
+    def draw_sell_overlay(self) -> None:
+        draw_rect_filled(self._board_area, (255, 0, 0, 80))
+        draw_rect_filled(self._player_building_area, (255, 0, 0, 80))
+        draw_rect_filled(self._enemy_building_area, (255, 0, 0, 80))
+
+    @staticmethod
+    def highlight_unit(unit: Unit) -> None:
+        x, y = Board.cell_to_pos(*unit.get_board_position())
+        draw_rect_outline(XYWH(x + 2, y + 2, BOARD_CELLS_SIZE_X - 4, BOARD_CELLS_SIZE_Y - 4), color.WHITE)
