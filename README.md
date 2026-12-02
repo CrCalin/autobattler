@@ -5,7 +5,7 @@ The architecture is simple in concept:
 
 The server is authoritative, the client is just a view into the gamestate. The client also runs the game logic, checking whether it differs from the server via hashes. Only at the end of a game turn does the server send the entire gamestate to the client for a resync.
 
-User actions are stored as events. This allows easy verification of the user's input on the server, and allows easy undoing of actions. The user's inputs are only sent to the server when they lock in a turn.
+The client records each preparation change as a [`PlayerAction`](./shared/game/player_action.py) so it can undo it and the server can check it. The client sends the queue on Ready. If the server rejects an action, the client replays the valid actions before it and lets the player try again.
 
 The server's networking is AsyncIO, to support multiple clients without creating a thread per client. The client's networking is synchronous, on a background thread, to avoid blocking the Arcade game loop. Since each client has exactly one connection to the server, using a single thread is sufficient.
 

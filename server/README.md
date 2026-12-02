@@ -1,3 +1,3 @@
 # Server
 
-The server implementation. The relevant entrypoint is `handle_client()` in [`server.py`](./server.py)
+The server implementation. Run it from the project root with `python main.py server`. `handle_client()` in [`server.py`](./server.py) handles each connection.

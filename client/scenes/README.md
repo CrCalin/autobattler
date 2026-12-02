@@ -1,25 +1,29 @@
 # Scenes
 
-Each scene should have a `on_update()` method (inherited from arcade.gui.View), which should at least call the default client_event and network_event handlers, or handle them manually, unless you're doing something special (like in [`ConnectScene`](./connect.py))
+Each scene inherits from [`Scene`](./scene.py). In `on_update()`, handle the events your scene needs and pass the others to the default handlers. [`ConnectScene`](./connect.py) handles the initial connection, and so differs from the template structure.
 
 ### Template:
 ```python
-def on_update(self, delta_time: float):
+from queue import Empty
+
+def on_update(self, delta_time: float) -> None:
     while True:
         try:
-            event = self.game.client_events.get_nowait()
+            event = self._game.client_events.get_nowait()
         except Empty:
             break
 
-        self.game.default_client_event_handler(event)
+        self._game.default_client_event_handler(event)
 
-    if self.game.conn is None:
-        self.game.attempt_reconnection()
+    if self._game.conn is None:
+        self._game.attempt_reconnection()
         return
-    for event in self.game.conn.poll():
-        self.game.default_network_event_handler(event)
+    for event in self._game.conn.poll():
+        self._game.default_network_event_handler(event)
 ```
 Use match-case statements to differentiate between the different events.
+
+[`game.py`](./game.py) handles input and round transitions. The [game objects](./game_objects/README.md) handle the board, shops, HUD, and local preparation. [`combat_playback.py`](./combat_playback.py) runs combat and draws the effects.
 
 # UI
 
@@ -35,3 +39,5 @@ The workflow is:
 1. `add()` the root of that tree to `self.ui`
 
 ### Example: see [`_init_ui()`](./authenticate.py)
+
+This UI workflow does not apply to the Game scene, as it doesn't use the GUI part of arcade, rather just draws buttons as sprites and checks clicks manually. This is because arcade doesn't easily handle scaling the UI with window size, and i'm not maintaining callbacks to make it happen.
