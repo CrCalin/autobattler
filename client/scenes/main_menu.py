@@ -17,7 +17,7 @@ class MainMenuScene(scenes.Scene):
         )
 
         self._label = arcade.gui.UILabel(
-            text="Hello, " + str(self.game.username) + "!",
+            text="Hello, " + str(self._game.username) + "!",
             font_size=48
         )
 
@@ -42,42 +42,42 @@ class MainMenuScene(scenes.Scene):
     def on_update(self, delta_time: float) -> None:
         while True:
             try:
-                event = self.game.client_events.get_nowait()
+                event = self._game.client_events.get_nowait()
             except Empty:
                 break
 
             match event:
                 case _:
-                    self.game.default_client_event_handler(event)
+                    self._game.default_client_event_handler(event)
 
-        if self.game.conn is None:
-            self.game.attempt_reconnection()
+        if self._game.conn is None:
+            self._game.attempt_reconnection()
             return
-        for event in self.game.conn.poll():
+        for event in self._game.conn.poll():
             match (event):
                 case MatchMadeEvent():
-                    self.game.set_scene(scenes.GameScene())
+                    self._game.set_scene(scenes.GameScene())
                 case _:
-                    self.game.default_network_event_handler(event)
+                    self._game.default_network_event_handler(event)
 
     def _on_queue_button_click(self, _: arcade.gui.UIOnClickEvent) -> None:
         if not self._queueing:
             self._queueing = True
 
-            if self.game.conn is None:
-                self.game.attempt_reconnection()
+            if self._game.conn is None:
+                self._game.attempt_reconnection()
                 return
-            self.game.conn.send(JoinQueueEvent())
+            self._game.conn.send(JoinQueueEvent())
 
             self._queue_button.text = "Leave queue"
             self._label.text = "Queued..."
         else:
             self._queueing = False
 
-            if self.game.conn is None:
-                self.game.attempt_reconnection()
+            if self._game.conn is None:
+                self._game.attempt_reconnection()
                 return
-            self.game.conn.send(LeaveQueueEvent())
+            self._game.conn.send(LeaveQueueEvent())
 
             self._queue_button.text = "Queue"
             self._label.text = "Left queue"

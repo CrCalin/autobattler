@@ -34,23 +34,23 @@ class AuthenticateScene(scenes.Scene):
             font_size=36
         )
 
-        self.username_input = SingleLineInput(
+        self._username_input = SingleLineInput(
             width=250,
             height=40,
             font_size=24,
             multiline=False
         )
-        self.username_input.on_submit = partial(self.attempt_login, None)
+        self._username_input.on_submit = partial(self._attempt_login, None)
 
-        self.button = UIFlatButton(
+        self._button = UIFlatButton(
             text="Login",
             width=300,
             height=50
         )
-        self.button.on_click = self.attempt_login
-        self.button.disabled = True
+        self._button.on_click = self._attempt_login
+        self._button.disabled = True
 
-        self.error_label = UILabel(
+        self._error_label = UILabel(
             text="",
             font_size=18,
             text_color=arcade.color.RED
@@ -62,10 +62,10 @@ class AuthenticateScene(scenes.Scene):
                     authenticate_label: None,
                     row: {
                         username_label: None,
-                        self.username_input: None
+                        self._username_input: None
                     },
-                    self.button: None,
-                    self.error_label: None
+                    self._button: None,
+                    self._error_label: None
                 }
             }
         })
@@ -74,57 +74,57 @@ class AuthenticateScene(scenes.Scene):
 
     def on_show_view(self) -> None:
         super().on_show_view()
-        self.username_input.activate()
+        self._username_input.activate()
 
-    def attempt_login(self, event: UIOnClickEvent | None) -> None:
-        print(f"Attempting to login with username: {self.username_input.text}")
+    def _attempt_login(self, event: UIOnClickEvent | None) -> None:
+        print(f"Attempting to login with username: {self._username_input.text}")
 
-        if (reason := check_username(self.username_input.text)) != "ok":
-            self.error_label.text = "Invalid username: " + reason
+        if (reason := check_username(self._username_input.text)) != "ok":
+            self._error_label.text = "Invalid username: " + reason
             return
 
-        if self.game.conn is None:
-            self.game.attempt_reconnection()
+        if self._game.conn is None:
+            self._game.attempt_reconnection()
             return
 
-        self.game.conn.send(AuthenticateEvent(self.username_input.text))
-        self.game.username = self.username_input.text
+        self._game.conn.send(AuthenticateEvent(self._username_input.text))
+        self._game.username = self._username_input.text
 
-        self.button.disabled = True
+        self._button.disabled = True
 
     def on_key_press(self, symbol: int, modifiers: int) -> None: # TODO: REMOVE THIS IN FINAL BUILD
         if not debug:
             print("REMOVE THIS IN FINAL BUILD")
             return
         if symbol == arcade.key.SPACE:
-            self.game.username = None
-            self.game.set_scene(scenes.GameScene())
+            self._game.username = None
+            self._game.set_scene(scenes.GameScene())
 
     def on_update(self, delta_time: float) -> None:
-        if self.game.conn is None:
-            self.game.attempt_reconnection()
+        if self._game.conn is None:
+            self._game.attempt_reconnection()
             return
 
-        for event in self.game.conn.poll():
+        for event in self._game.conn.poll():
             match event:
                 case AuthenticateResponseEvent(response):
                     if response == AuthenticateResponseEvent.Response.OK:
                         # We're logged in!
-                        self.game.set_scene(scenes.MainMenuScene())
+                        self._game.set_scene(scenes.MainMenuScene())
                     else:
                         match response:
                             case AuthenticateResponseEvent.Response.USERNAME_IN_USE:
-                                self.error_label.text = "Username already in use"
+                                self._error_label.text = "Username already in use"
                             case AuthenticateResponseEvent.Response.INVALID_USERNAME:
-                                self.error_label.text = "Invalid username"
+                                self._error_label.text = "Invalid username"
                             case AuthenticateResponseEvent.Response.ALREADY_AUTHENTICATED:
-                                self.error_label.text = "Already authenticated, try restarting game"
-                        self.button.disabled = False
-                        self.game.username = None
+                                self._error_label.text = "Already authenticated, try restarting game"
+                        self._button.disabled = False
+                        self._game.username = None
                 case _:
-                    self.game.default_network_event_handler(event)
+                    self._game.default_network_event_handler(event)
 
-        if len(self.username_input.text) < 4:
-            self.button.disabled = True
+        if len(self._username_input.text) < 4:
+            self._button.disabled = True
         else:
-            self.button.disabled = False
+            self._button.disabled = False

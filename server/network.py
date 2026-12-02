@@ -4,16 +4,16 @@ from shared.network import Event
 
 class GameConnection:
     def __init__(self, ws: ServerConnection) -> None:
-        self.ws = ws
+        self._ws = ws
 
-        self.encoder = msgpack.Encoder()
-        self.decoder: msgpack.Decoder[Event] = msgpack.Decoder(type=Event)
+        self._encoder = msgpack.Encoder()
+        self._decoder: msgpack.Decoder[Event] = msgpack.Decoder(type=Event)
 
     async def receive(self) -> Event:
-        return self.decoder.decode(await self.ws.recv(decode=False))
+        return self._decoder.decode(await self._ws.recv(decode=False))
 
     async def send(self, event: Event) -> None:
-        await self.ws.send(self.encoder.encode(event))
+        await self._ws.send(self._encoder.encode(event))
 
     async def close(self) -> None:
-        await self.ws.close()
+        await self._ws.close()

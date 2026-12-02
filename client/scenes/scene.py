@@ -11,12 +11,12 @@ class Scene(arcade.gui.UIView):
         self._init_game()
 
     @property
-    def game(self) -> "GameWindow":
+    def _game(self) -> "GameWindow":
         return cast("GameWindow", self.window)
 
     @property
-    def camera(self) -> arcade.Camera2D:
-        return self.game.camera
+    def _camera(self) -> arcade.Camera2D:
+        return self._game.camera
 
     def _init_ui(self) -> None:
         pass
@@ -26,10 +26,10 @@ class Scene(arcade.gui.UIView):
 
     @final
     def on_draw_before_ui(self) -> None:
-        with self.camera.activate():
-            self.draw_scene()
+        with self._camera.activate():
+            self._draw_scene()
     
-    def draw_scene(self) -> None:
+    def _draw_scene(self) -> None:
         """
         Override this instead of on_draw_before_ui()
         """

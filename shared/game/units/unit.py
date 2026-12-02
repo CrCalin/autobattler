@@ -156,23 +156,23 @@ class Unit:
         self.update_action(unavailable)
 
     def attack(self, target: Unit) -> None:
-        target.take_damage(self._damage)
-        if not self.in_range(target):
+        target._take_damage(self._damage)
+        if not self._in_range(target):
             self._target = None # This is a bandaid fix, but it works
 
     def update_action(self, unavailable: set[tuple[int, int]] | None = None) -> None:
         if self._target is None or not self._target.alive:
-            self._target = self.find_target()
+            self._target = self._find_target()
         if self._target is None:
             self._action = (UnitAction.IDLE, None, 0)
-        elif not self.in_range(self._target):
-            destination = self.pathfind(unavailable)
+        elif not self._in_range(self._target):
+            destination = self._pathfind(unavailable)
             duration = 1 if destination == self._board_position else self._move_speed
             self._action = (UnitAction.MOVING, destination, duration)
         else:
             self._action = (UnitAction.ATTACKING, self._target, self._attack_speed)
 
-    def find_target(self) -> Unit | None:
+    def _find_target(self) -> Unit | None:
         """
         Returns the closest enemy unit
         """
@@ -182,7 +182,7 @@ class Unit:
         for unit in enemies:
             if not unit.alive:
                 continue
-            distance = self.distance_to(unit)
+            distance = self._distance_to(unit)
             if distance < closest_distance:
                 closest = unit
                 closest_distance = distance
@@ -200,22 +200,22 @@ class Unit:
         distance_from_middle = math.fabs(position[1] - (BOARD_SIZE_Y - 1) / 2)
         return distance_from_middle, position
         
-    def distance_to(self, unit: Unit) -> float:
+    def _distance_to(self, unit: Unit) -> float:
         x1, y1 = self._board_position
         x2, y2 = unit.get_board_position()
         # Euclidean distance
         return math.dist((x1, y1), (x2, y2))
 
-    def in_range(self, unit: Unit) -> bool:
-        return self.distance_to(unit) <= self._range
+    def _in_range(self, unit: Unit) -> bool:
+        return self._distance_to(unit) <= self._range
     
-    def pathfind(self, unavailable: set[tuple[int, int]] | None = None) -> tuple[int, int]:
+    def _pathfind(self, unavailable: set[tuple[int, int]] | None = None) -> tuple[int, int]:
         """
         Find the next step into attack range, or return the current tile to wait.
         Yes, this `unavailable` parameter is hella spaghetti code, but i dont care.
         """
         start = self._board_position
-        if self._target is None or self.in_range(self._target):
+        if self._target is None or self._in_range(self._target):
             return start
 
         target = self._target.get_board_position()
@@ -257,6 +257,6 @@ class Unit:
         closest = min(neighbors, key=partial(math.dist, target), default=start)
         return closest if math.dist(closest, target) < math.dist(start, target) else start
     
-    def take_damage(self, damage: int) -> None:
+    def _take_damage(self, damage: int) -> None:
         damage = max(damage - self._defense, 1)
         self._health -= damage

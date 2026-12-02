@@ -9,7 +9,7 @@ from server.server_state import ServerState
 from shared.validation import check_username
 import shared.utils
 
-server_state = ServerState()
+_server_state = ServerState()
 
 async def handle_client(ws: ServerConnection) -> None:
     conn = GameConnection(ws)
@@ -21,7 +21,7 @@ async def handle_client(ws: ServerConnection) -> None:
             event = await conn.receive()
 
             client_state = client_state.handle_server(client_info)
-            client_state = await client_state.handle_network(event, client_info, server_state, conn)
+            client_state = await client_state.handle_network(event, client_info, _server_state, conn)
 
             if shared.utils.debug:
                 print(event)
@@ -31,12 +31,12 @@ async def handle_client(ws: ServerConnection) -> None:
         print(f"Client disconnected unexpectedly: {exc}")
     finally:
         if client_info.username is not None:
-            server_state.remove_client(client_info)
+            _server_state.remove_client(client_info)
 
         await conn.close()
 
 
-async def main() -> None:
+async def _main() -> None:
     host = "localhost"
     port = 8765
 
@@ -45,7 +45,7 @@ async def main() -> None:
         await server.serve_forever()
 
 def run_server() -> None:
-    asyncio.run(main())
+    asyncio.run(_main())
 
 if __name__ == "__main__":
     run_server()

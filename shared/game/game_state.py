@@ -27,7 +27,7 @@ type MoveClaims = dict[tuple[int, int], list[MoveContender]]
 # The attacker and target of a hit that resolves this tick.
 type Attack = tuple[Unit, Unit]
 
-BOARD_CENTER = ((BOARD_SIZE_X - 1) / 2, (BOARD_SIZE_Y - 1) / 2)
+_BOARD_CENTER = ((BOARD_SIZE_X - 1) / 2, (BOARD_SIZE_Y - 1) / 2)
 
 @dataclass
 class CombatResult:
@@ -54,9 +54,9 @@ class GameState:
 
     def apply_player_action(self, player_index: int, action: PreparationAction) -> ActionRejection | None:
         if isinstance(action, PlaceBuildingAction):
-            return self.place_building(self.player(player_index), action)
+            return self._place_building(self.player(player_index), action)
         if isinstance(action, SellBuildingAction):
-            return self.sell_building(self.player(player_index), action.slot)
+            return self._sell_building(self.player(player_index), action.slot)
         if not isinstance(action, (PlaceUnitAction, SellUnitAction, UpgradeUnitAction)):
             return ActionRejection.UNAVAILABLE
 
@@ -72,7 +72,7 @@ class GameState:
         unit = self._board.unit_at(cell)
         if isinstance(action, UpgradeUnitAction):
             return self._upgrade_unit(player, unit, action.upgrade)
-        if unit is None or not self.sell_unit(player, unit):
+        if unit is None or not self._sell_unit(player, unit):
             return ActionRejection.NO_UNIT_TO_SELL
         return None
 
@@ -102,7 +102,7 @@ class GameState:
             player.resources[resource] -= amount
         return None
 
-    def place_building(self, player: PlayerState, action: PlaceBuildingAction) -> ActionRejection | None:
+    def _place_building(self, player: PlayerState, action: PlaceBuildingAction) -> ActionRejection | None:
         building_type = BUILDING_TYPES.get(action.kind)
         if building_type is None:
             return ActionRejection.UNAVAILABLE
@@ -117,7 +117,7 @@ class GameState:
         player.buildings[action.slot] = building_type()
         return None
 
-    def sell_building(self, player: PlayerState, slot: int) -> ActionRejection | None:
+    def _sell_building(self, player: PlayerState, slot: int) -> ActionRejection | None:
         if not 0 <= slot < BUILDING_COLUMNS * BUILDING_ROWS:
             return ActionRejection.INVALID_BUILDING_SLOT
         building = player.buildings.pop(slot, None)
@@ -140,16 +140,16 @@ class GameState:
         player.units.append(unit)
         self._board.add_unit(unit)
 
-    def remove_unit(self, player: PlayerState, unit: Unit) -> None:
+    def _remove_unit(self, player: PlayerState, unit: Unit) -> None:
         player.units.remove(unit)
         self._board.remove_unit(unit)
 
     def can_buy(self, player: PlayerState, unit: Unit | type[Unit]) -> bool:
         return player.resources[Resource.GOLD] >= unit.COST
 
-    def sell_unit(self, player: PlayerState, unit: Unit) -> bool:
+    def _sell_unit(self, player: PlayerState, unit: Unit) -> bool:
         if unit in player.units:
-            self.remove_unit(player, unit)
+            self._remove_unit(player, unit)
             player.resources[Resource.GOLD] += unit.COST
             return True
         
@@ -171,7 +171,7 @@ class GameState:
                 break
             if unit.UPKEEP == 0:
                 continue
-            self.remove_unit(player, unit)
+            self._remove_unit(player, unit)
             upkeep -= unit.UPKEEP
             dismissed.append(unit.get_board_position())
         player.resources[Resource.GOLD] = gold - upkeep
@@ -258,7 +258,7 @@ class GameState:
         unit, remaining = contender
         # Higher values win: sooner arrival, higher class priority, then farther from center.
         # TODO: Compare unit levels after type and before distance once levels exist.
-        return -remaining, unit.unit_type, dist(unit.get_board_position(), BOARD_CENTER)
+        return -remaining, unit.unit_type, dist(unit.get_board_position(), _BOARD_CENTER)
 
     def _move_winner(self, contenders: list[MoveContender]) -> Unit | None:
         contenders.sort(key=self._move_priority, reverse=True)

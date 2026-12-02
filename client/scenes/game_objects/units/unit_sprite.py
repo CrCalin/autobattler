@@ -8,7 +8,7 @@ from shared.game.units.unit import Unit
 
 # Imma be honest, i have no clue how this works, but it works
 @cache # caching very important
-def outlined_texture(texture: Texture, color: tuple[int, int, int]) -> Texture:
+def _outlined_texture(texture: Texture, color: tuple[int, int, int]) -> Texture:
     image = texture.image.convert("RGBA")
     outline = Image.new("RGBA", image.size, color)
     outline.putalpha(image.getchannel("A").filter(ImageFilter.MaxFilter(3)))
@@ -27,5 +27,5 @@ class UnitSprite(Sprite):
         self.outline_color = outline_color
         self.base_texture = self.texture
         if outline_color is not None:
-            self.texture = outlined_texture(self.base_texture, outline_color)
+            self.texture = _outlined_texture(self.base_texture, outline_color)
 

@@ -7,39 +7,39 @@ import shared.utils
 
 class GameConnection:
     def __init__(self, ws: ClientConnection) -> None:
-        self.ws = ws
-        self.inbox: Queue[Event] = Queue()
+        self._ws = ws
+        self._inbox: Queue[Event] = Queue()
 
-        self.encoder = msgpack.Encoder()
-        self.decoder: msgpack.Decoder[Event] = msgpack.Decoder(type=Event)
+        self._encoder = msgpack.Encoder()
+        self._decoder: msgpack.Decoder[Event] = msgpack.Decoder(type=Event)
 
     def receive_all(self) -> None:
         try:
-            for message in self.ws:
+            for message in self._ws:
                 if not isinstance(message, bytes):
                     print("Received non-bytes message")
                     continue
-                event = self.decoder.decode(message)
-                self.inbox.put_nowait(event)
+                event = self._decoder.decode(message)
+                self._inbox.put_nowait(event)
                 if shared.utils.debug:
                     if isinstance(event, RoundResultEvent):
                         print(f"Received round {event.round_number} result with {len(event.tick_hashes)} tick hashes")
                     else:
                         print(f"Received: {event}")
         finally:
-            self.inbox.put_nowait(DisconnectEvent())
+            self._inbox.put_nowait(DisconnectEvent())
 
     def send(self, event: Event) -> None:
-        self.ws.send(self.encoder.encode(event))
+        self._ws.send(self._encoder.encode(event))
 
     def poll(self) -> list[Event]:
         events: list[Event] = []
 
         while True:
             try:
-                events.append(self.inbox.get_nowait())
+                events.append(self._inbox.get_nowait())
             except Empty:
                 return events
 
     def close(self) -> None:
-        self.ws.close()
+        self._ws.close()
