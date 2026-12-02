@@ -5,9 +5,12 @@ from server.client_info import ClientInfo
 from server.client_states.state_base import ClientStateBase, warn_unhandled_event
 from server.network import GameConnection
 from server.server_event import ServerEvent
-from server.server_state import ServerState
-from shared.game.game_state import GameState
+from server.server_state import Lobby, ServerState
+from shared.game.game_state import CombatResult, GameState
 from shared.network import Event, FormationUnit, ReadyEvent, ReadyResultEvent, RoundOutcome, RoundResultEvent
+
+# The locked formations in server player order.
+type Formations = tuple[list[FormationUnit], list[FormationUnit]]
 
 class InMatchState(ClientStateBase):
     def handle_server(self, client_info: ClientInfo) -> ClientStateBase:
@@ -43,50 +46,69 @@ class InMatchState(ClientStateBase):
             await conn.send(ReadyResultEvent(round_number=event.round_number))
             return self
 
-        combat = await asyncio.to_thread(GameState.simulate_combat, candidate)
-        formations = (
-            [FormationUnit(unit.get_board_position(), unit.unit_type, tuple(unit.upgrades)) for unit in candidate.player(0).units],
-            [FormationUnit(unit.get_board_position(), unit.unit_type, tuple(unit.upgrades)) for unit in candidate.player(1).units],
-        )
-        winner = combat.winner
-        if winner is not None:
-            loser = candidate.player(1 - winner)
-            loser.castle_health = max(0, loser.castle_health - combat.castle_damage)
-        dismissed: list[list[tuple[int, int]]] = [[], []]
-        if candidate.player(0).castle_health == 0 or candidate.player(1).castle_health == 0:
-            server_state.finish_match(lobby)
-        else:
-            lobby.round_number += 1
-            for index in range(2):
-                player = candidate.player(index)
-                dismissed[index] = candidate.settle_round_economy(player)
-                player.ready = False
+        await self._play_round(lobby, server_state, event.round_number)
+        return self
 
-        if winner is None:
+    async def _play_round(self, lobby: Lobby, server_state: ServerState, round_number: int):
+        state = lobby.game_state
+        combat = await asyncio.to_thread(GameState.simulate_combat, state)
+        formations = (
+            [FormationUnit(unit.get_board_position(), unit.unit_type, tuple(unit.upgrades)) for unit in state.player(0).units],
+            [FormationUnit(unit.get_board_position(), unit.unit_type, tuple(unit.upgrades)) for unit in state.player(1).units],
+        )
+        if combat.winner is not None:
+            loser = state.player(1 - combat.winner)
+            loser.castle_health = max(0, loser.castle_health - combat.castle_damage)
+
+        dismissed = self._finish_match_or_open_preparation(lobby, server_state)
+        await self._send_round_results(lobby, round_number, combat, formations, dismissed)
+
+    @staticmethod
+    def _finish_match_or_open_preparation(lobby: Lobby, server_state: ServerState) -> list[list[tuple[int, int]]]:
+        """Return the dismissed tiles for each player in server player order."""
+        state = lobby.game_state
+        dismissed: list[list[tuple[int, int]]] = [[], []]
+        if state.player(0).castle_health == 0 or state.player(1).castle_health == 0:
+            server_state.finish_match(lobby)
+            return dismissed
+        lobby.round_number += 1
+        for index in range(2):
+            player = state.player(index)
+            dismissed[index] = state.settle_round_economy(player)
+            player.ready = False
+        return dismissed
+
+    @staticmethod
+    async def _send_round_results(
+        lobby: Lobby, round_number: int, combat: CombatResult, formations: Formations,
+        dismissed: list[list[tuple[int, int]]],
+    ):
+        if combat.winner is None:
             first_outcome = second_outcome = RoundOutcome.DRAW
-        elif winner == 0:
+        elif combat.winner == 0:
             first_outcome, second_outcome = RoundOutcome.WIN, RoundOutcome.LOSS
         else:
             first_outcome, second_outcome = RoundOutcome.LOSS, RoundOutcome.WIN
 
-        first_resources = {resource.name: amount for resource, amount in candidate.player(0).resources.items()}
-        second_resources = {resource.name: amount for resource, amount in candidate.player(1).resources.items()}
-        buildings = (candidate.player(0).building_kinds, candidate.player(1).building_kinds)
+        first_state = lobby.game_state.player(0)
+        second_state = lobby.game_state.player(1)
+        first_resources = {resource.name: amount for resource, amount in first_state.resources.items()}
+        second_resources = {resource.name: amount for resource, amount in second_state.resources.items()}
+        buildings = (first_state.building_kinds, second_state.building_kinds)
         first_player, second_player = lobby.players
         await asyncio.gather(
             first_player.conn.send(RoundResultEvent(
-                event.round_number, first_outcome, formations, first_resources, buildings, 0, combat.tick_hashes,
+                round_number, first_outcome, formations, first_resources, buildings, 0, combat.tick_hashes,
                 castle_damage=combat.castle_damage,
-                castle_health=candidate.player(0).castle_health,
-                enemy_castle_health=candidate.player(1).castle_health,
+                castle_health=first_state.castle_health,
+                enemy_castle_health=second_state.castle_health,
                 dismissed_units=dismissed[0],
             )),
             second_player.conn.send(RoundResultEvent(
-                event.round_number, second_outcome, formations, second_resources, buildings, 1, combat.tick_hashes,
+                round_number, second_outcome, formations, second_resources, buildings, 1, combat.tick_hashes,
                 castle_damage=combat.castle_damage,
-                castle_health=candidate.player(1).castle_health,
-                enemy_castle_health=candidate.player(0).castle_health,
+                castle_health=second_state.castle_health,
+                enemy_castle_health=first_state.castle_health,
                 dismissed_units=dismissed[1],
             )),
         )
-        return self

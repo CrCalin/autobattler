@@ -87,34 +87,40 @@ class CombatPlayback:
         self.elapsed += delta_time
         expected_ticks = len(self.result.tick_hashes)
         while self.ticks < expected_ticks and self.elapsed >= (self.ticks + 1) * TIME_PER_TICK:
-            if self.mismatch_tick is None and not self._running():
-                self.mismatch_tick = self.ticks + 1
-            self.ticks += 1
-            for attacker, target in self.game_state.tick():
-                start = self._cell_position(attacker.get_board_position())
-                end = self._cell_position(target.get_board_position())
-                self.hits.append(Hit(self.ticks, self.unit_sprites[attacker], self.unit_sprites[target], start, end))
-            for sprite in tuple(self.sprites):
-                if not sprite.unit.alive:
-                    sprite.position = self._cell_position(sprite.unit.get_board_position())
-                    self.sprites.remove(sprite)
-            if self.mismatch_tick is None and self.game_state.combat_hash() != self.result.tick_hashes[self.ticks - 1]:
-                self.mismatch_tick = self.ticks
+            self._advance_tick()
         if self.ticks == expected_ticks:
-            if self.mismatch_tick is None and self._running():
-                self.mismatch_tick = self.ticks + 1
-            self.hits.clear()
-            if not self.result.castle_damage or self.mismatch_tick is not None:
-                return True
-            if self.castle_hit_started is None:
-                winner = self.result.player_index if self.result.outcome is RoundOutcome.WIN else 1 - self.result.player_index
-                self.castle_attackers = self.game_state.player(winner).units.copy()
-                Random(self.result.round_number).shuffle(self.castle_attackers)
-                self.castle_hit_started = self.elapsed
-            last_strike_delay = (len(self.castle_attackers) - 1) * CASTLE_HIT_INTERVAL
-            return self.elapsed - self.castle_hit_started >= last_strike_delay + CASTLE_HIT_LIFETIME
+            return self._finish_playback()
         self.hits = [hit for hit in self.hits if self.elapsed - hit.tick * TIME_PER_TICK < HIT_LIFETIME]
         return False
+
+    def _advance_tick(self):
+        if self.mismatch_tick is None and not self._running():
+            self.mismatch_tick = self.ticks + 1
+        self.ticks += 1
+        for attacker, target in self.game_state.tick():
+            start = self._cell_position(attacker.get_board_position())
+            end = self._cell_position(target.get_board_position())
+            self.hits.append(Hit(self.ticks, self.unit_sprites[attacker], self.unit_sprites[target], start, end))
+        for sprite in tuple(self.sprites):
+            if not sprite.unit.alive:
+                sprite.position = self._cell_position(sprite.unit.get_board_position())
+                self.sprites.remove(sprite)
+        if self.mismatch_tick is None and self.game_state.combat_hash() != self.result.tick_hashes[self.ticks - 1]:
+            self.mismatch_tick = self.ticks
+
+    def _finish_playback(self) -> bool:
+        if self.mismatch_tick is None and self._running():
+            self.mismatch_tick = self.ticks + 1
+        self.hits.clear()
+        if not self.result.castle_damage or self.mismatch_tick is not None:
+            return True
+        if self.castle_hit_started is None:
+            winner = self.result.player_index if self.result.outcome is RoundOutcome.WIN else 1 - self.result.player_index
+            self.castle_attackers = self.game_state.player(winner).units.copy()
+            Random(self.result.round_number).shuffle(self.castle_attackers)
+            self.castle_hit_started = self.elapsed
+        last_strike_delay = (len(self.castle_attackers) - 1) * CASTLE_HIT_INTERVAL
+        return self.elapsed - self.castle_hit_started >= last_strike_delay + CASTLE_HIT_LIFETIME
 
     def castle_damage_shown(self) -> int:
         if self.castle_hit_started is None:
@@ -123,6 +129,13 @@ class CombatPlayback:
         return min(count, len(self.castle_attackers))
 
     def draw(self, castle_center: tuple[float, float], enemy_castle_center: tuple[float, float]):
+        self._position_unit_sprites()
+        self.sprites.draw(pixelated=True)
+        self._draw_unit_hits()
+        self._draw_health_bars()
+        self._draw_castle_hits(castle_center, enemy_castle_center)
+
+    def _position_unit_sprites(self):
         running = self._running() and self.castle_hit_started is None
         fraction = clamp(self.elapsed / TIME_PER_TICK - self.ticks, 0.0, 1.0)
         for sprite in self.sprites:
@@ -136,8 +149,8 @@ class CombatPlayback:
                 x += (target_x - x) * progress # linear interpolation,
                 y += (target_y - y) * progress # based on the progress of the movement
             sprite.position = (x, y)
-        self.sprites.draw(pixelated=True)
 
+    def _draw_unit_hits(self):
         for hit in self.hits:
             age = max(0.0, self.elapsed - hit.tick * TIME_PER_TICK)
             MAX_OPACITY = 255 * 0.8
@@ -153,6 +166,7 @@ class CombatPlayback:
             assert attacker.outline_color is not None
             self._draw_arrow(hit.start, hit.end, attacker.outline_color, alpha)
 
+    def _draw_health_bars(self):
         for sprite in self.sprites:
             assert sprite.outline_color is not None
             left = round(sprite.center_x) - HEALTH_BAR_WIDTH // 2
@@ -162,18 +176,20 @@ class CombatPlayback:
             if fill:
                 arcade.draw_rect_filled(arcade.LBWH(left + 1, bottom + 1, fill, 1), sprite.outline_color)
 
-        if self.castle_hit_started is not None:
-            destination = enemy_castle_center if self.result.outcome is RoundOutcome.WIN else castle_center
-            team_color = FRIENDLY_OUTLINE if self.result.outcome is RoundOutcome.WIN else ENEMY_OUTLINE
-            red, green, blue = (round(255 + (channel - 255) * CASTLE_ARROW_BASE_TINT) for channel in team_color)
-            for index, attacker in enumerate(self.castle_attackers):
-                age = self.elapsed - self.castle_hit_started - index * CASTLE_HIT_INTERVAL
-                if age < 0:
-                    break
-                if age < CASTLE_HIT_LIFETIME:
-                    alpha = round(255 * math.exp(-age / CASTLE_HIT_FADE_TIME))
-                    start = self._cell_position(attacker.get_board_position())
-                    self._draw_arrow(start, destination, (red, green, blue), alpha, line_width=CASTLE_ARROW_WIDTH)
+    def _draw_castle_hits(self, castle_center: tuple[float, float], enemy_castle_center: tuple[float, float]):
+        if self.castle_hit_started is None:
+            return
+        destination = enemy_castle_center if self.result.outcome is RoundOutcome.WIN else castle_center
+        team_color = FRIENDLY_OUTLINE if self.result.outcome is RoundOutcome.WIN else ENEMY_OUTLINE
+        red, green, blue = (round(255 + (channel - 255) * CASTLE_ARROW_BASE_TINT) for channel in team_color)
+        for index, attacker in enumerate(self.castle_attackers):
+            age = self.elapsed - self.castle_hit_started - index * CASTLE_HIT_INTERVAL
+            if age < 0:
+                break
+            if age < CASTLE_HIT_LIFETIME:
+                alpha = round(255 * math.exp(-age / CASTLE_HIT_FADE_TIME))
+                start = self._cell_position(attacker.get_board_position())
+                self._draw_arrow(start, destination, (red, green, blue), alpha, line_width=CASTLE_ARROW_WIDTH)
 
     @staticmethod
     def _draw_arrow(start: tuple[float, float], end: tuple[float, float], color: tuple[int, int, int], alpha: int, line_width: float = ARROW_WIDTH):

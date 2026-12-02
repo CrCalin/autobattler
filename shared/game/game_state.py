@@ -9,7 +9,8 @@ from msgspec import msgpack
 
 from shared.game.player_state import PlayerState, Resource
 if TYPE_CHECKING:
-    from .units.unit import Unit
+    from .units.unit import Unit, UnitType
+    from .upgrade import UpgradeId
 
 from .board_state import BoardState
 from .building import BUILDING_TYPES
@@ -22,6 +23,11 @@ from .units import UNIT_TYPES
 
 # A unit contending for a tile and the ticks remaining on its move timer.
 type MoveContender = tuple[Unit, int]
+type MoveClaims = dict[tuple[int, int], list[MoveContender]]
+# The attacker and target of a hit that resolves this tick.
+type Attack = tuple[Unit, Unit]
+
+BOARD_CENTER = ((BOARD_SIZE_X - 1) / 2, (BOARD_SIZE_Y - 1) / 2)
 
 @dataclass
 class CombatResult:
@@ -61,31 +67,39 @@ class GameState:
         # Both clients view their own territory on the left.
         cell = (x if player_index == 0 else BOARD_SIZE_X - 1 - x, y)
         player = self.player(player_index)
-        unit = self._board.unit_at(cell)
         if isinstance(action, PlaceUnitAction):
-            unit_class = UNIT_TYPES.get(action.unit_type)
-            if unit_class is None:
-                return ActionRejection.UNAVAILABLE
-            if unit is not None:
-                return ActionRejection.TILE_OCCUPIED
-            if not self.can_buy(player, unit_class):
-                return ActionRejection.NOT_ENOUGH_GOLD
-            new_unit = unit_class(cell, self)
-            player.resources[Resource.GOLD] -= new_unit.COST
-            self.add_unit(player, new_unit)
-        elif isinstance(action, UpgradeUnitAction):
-            if unit is None or unit not in player.units:
-                return ActionRejection.NO_UNIT_TO_UPGRADE
-            upgrade = unit.available_upgrades().get(action.upgrade)
-            if upgrade is None:
-                return ActionRejection.UPGRADE_UNAVAILABLE
-            if not player.can_afford(upgrade.cost):
-                return ActionRejection.NOT_ENOUGH_RESOURCES
-            unit.apply_upgrades((action.upgrade,))
-            for resource, amount in upgrade.cost.items():
-                player.resources[resource] -= amount
-        elif unit is None or not self.sell_unit(player, unit):
+            return self._place_unit(player, cell, action.unit_type)
+        unit = self._board.unit_at(cell)
+        if isinstance(action, UpgradeUnitAction):
+            return self._upgrade_unit(player, unit, action.upgrade)
+        if unit is None or not self.sell_unit(player, unit):
             return ActionRejection.NO_UNIT_TO_SELL
+        return None
+
+    def _place_unit(self, player: PlayerState, cell: tuple[int, int], unit_type: UnitType) -> ActionRejection | None:
+        unit_class = UNIT_TYPES.get(unit_type)
+        if unit_class is None:
+            return ActionRejection.UNAVAILABLE
+        if self._board.unit_at(cell) is not None:
+            return ActionRejection.TILE_OCCUPIED
+        if not self.can_buy(player, unit_class):
+            return ActionRejection.NOT_ENOUGH_GOLD
+        new_unit = unit_class(cell, self)
+        player.resources[Resource.GOLD] -= new_unit.COST
+        self.add_unit(player, new_unit)
+        return None
+
+    def _upgrade_unit(self, player: PlayerState, unit: Unit | None, upgrade_id: UpgradeId) -> ActionRejection | None:
+        if unit is None or unit not in player.units:
+            return ActionRejection.NO_UNIT_TO_UPGRADE
+        upgrade = unit.available_upgrades().get(upgrade_id)
+        if upgrade is None:
+            return ActionRejection.UPGRADE_UNAVAILABLE
+        if not player.can_afford(upgrade.cost):
+            return ActionRejection.NOT_ENOUGH_RESOURCES
+        unit.apply_upgrades((upgrade_id,))
+        for resource, amount in upgrade.cost.items():
+            player.resources[resource] -= amount
         return None
 
     def place_building(self, player: PlayerState, action: PlaceBuildingAction) -> ActionRejection | None:
@@ -200,7 +214,7 @@ class GameState:
             return CombatResult(1, tick_hashes, len(combat._player2.units))
         return CombatResult(None, tick_hashes, 0)
     
-    def tick(self) -> list[tuple[Unit, Unit]]:
+    def tick(self) -> list[Attack]:
         """
         Returns a list of who attacked who
         Each entry is (attacker, target).
@@ -208,9 +222,23 @@ class GameState:
         if not self._player1.units or not self._player2.units:
             return []
 
+        moves, attacks = self._advance_unit_actions()
+        completed_moves, canceled_moves = self._resolve_finished_moves(moves)
+        self._apply_attacks(attacks)
+        self._remove_dead_units()
+
+        for unit in completed_moves + [attacker for attacker, _ in attacks]:
+            if unit.alive:
+                unit.update_action()
+
+        self._resolve_move_reservations(canceled_moves)
+        return attacks
+
+    def _advance_unit_actions(self) -> tuple[MoveClaims, list[Attack]]:
+        """Return finished move claims and attacks ready to resolve."""
         # Moves that have finished counting down, grouped by destination tile.
-        moves: dict[tuple[int, int], list[MoveContender]] = {}
-        attacks: list[tuple[Unit, Unit]] = []
+        moves: MoveClaims = {}
+        attacks: list[Attack] = []
         # All units read the same board and health before any actions resolve.
         for unit in (*self._player1.units, *self._player2.units):
             action = unit.tick()
@@ -220,25 +248,27 @@ class GameState:
                 moves[action].append((unit, 0))
             elif action is not None:
                 attacks.append((unit, action))
+        return moves, attacks
 
-        center = ((BOARD_SIZE_X - 1) / 2, (BOARD_SIZE_Y - 1) / 2)
+    @staticmethod
+    def _move_priority(contender: MoveContender) -> tuple[int, int, float]:
+        unit, remaining = contender
+        # Higher values win: sooner arrival, higher class priority, then farther from center.
+        # TODO: Compare unit levels after type and before distance once levels exist.
+        return -remaining, unit.unit_type, dist(unit.get_board_position(), BOARD_CENTER)
 
-        def move_priority(contender: MoveContender) -> tuple[int, int, float]:
-            unit, remaining = contender
-            # Higher values win: sooner arrival, higher class priority, then farther from center.
-            # TODO: Compare unit levels after type and before distance once levels exist.
-            return -remaining, unit.unit_type, dist(unit.get_board_position(), center)
+    def _move_winner(self, contenders: list[MoveContender]) -> Unit | None:
+        contenders.sort(key=self._move_priority, reverse=True)
+        if len(contenders) > 1 and self._move_priority(contenders[0]) == self._move_priority(contenders[1]):
+            return None
+        return contenders[0][0]
 
-        def move_winner(contenders: list[MoveContender]) -> Unit | None:
-            contenders.sort(key=move_priority, reverse=True)
-            if len(contenders) > 1 and move_priority(contenders[0]) == move_priority(contenders[1]):
-                return None
-            return contenders[0][0]
-
+    def _resolve_finished_moves(self, moves: MoveClaims) -> tuple[list[Unit], dict[Unit, tuple[int, int]]]:
+        """Return units that moved and the rejected destinations of the units that lost."""
         completed: list[Unit] = []
         canceled_moves: dict[Unit, tuple[int, int]] = {}
         for destination, contenders in moves.items():
-            unit = move_winner(contenders)
+            unit = self._move_winner(contenders)
             for contender, _ in contenders:
                 if contender is not unit:
                     canceled_moves[contender] = destination
@@ -246,24 +276,23 @@ class GameState:
                 continue
             unit.move_to(destination)
             completed.append(unit)
+        return completed, canceled_moves
 
+    @staticmethod
+    def _apply_attacks(attacks: list[Attack]):
         # Apply each hit separately so armor and minimum damage apply per attack.
         for attacker, target in attacks:
             attacker.attack(target)
-            completed.append(attacker)
 
+    def _remove_dead_units(self):
         for player in (self._player1, self._player2):
             for unit in player.units.copy():
                 if not unit.alive:
                     self._board.remove_unit(unit)
                     player.units.remove(unit)
 
-        for unit in completed:
-            if unit.alive:
-                unit.update_action()
-
+    def _resolve_move_reservations(self, canceled_moves: dict[Unit, tuple[int, int]]):
         # A move holds its reservation until it finishes or loses to another contender.
-        # Group in-progress moves by destination tile.
         # Keep rejected tiles blocked for that unit until this tick finishes.
         unavailable: dict[Unit, set[tuple[int, int]]] = {} # This only exists because the loop can go multiple times, and we dont want to check the same tile multiple times
         while True: # yes, while True, surely it won't run forever right?
@@ -272,27 +301,29 @@ class GameState:
                     blocked = unavailable.setdefault(unit, set())
                     blocked.add(destination)
                     unit.cancel_move(blocked)
-            canceled_moves.clear()
-
-            reservations: dict[tuple[int, int], list[MoveContender]] = {}
-            for unit in self._player1.units + self._player2.units:
-                movement = unit.get_movement()
-                if movement is None:
-                    continue
-                destination, remaining, _ = movement
-                if self._board.unit_at(destination) is not None:
-                    canceled_moves[unit] = destination
-                else:
-                    reservations.setdefault(destination, []).append((unit, remaining))
-
-            for destination, contenders in reservations.items():
-                if len(contenders) == 1:
-                    continue
-                winner = move_winner(contenders)
-                for unit, _ in contenders:
-                    if unit is not winner:
-                        canceled_moves[unit] = destination
-
+            canceled_moves = self._find_reservation_conflicts()
             if not canceled_moves:
-                break
-        return attacks
+                return
+
+    def _find_reservation_conflicts(self) -> dict[Unit, tuple[int, int]]:
+        # Group in-progress moves by destination tile.
+        reservations: MoveClaims = {}
+        conflicts: dict[Unit, tuple[int, int]] = {}
+        for unit in self._player1.units + self._player2.units:
+            movement = unit.get_movement()
+            if movement is None:
+                continue
+            destination, remaining, _ = movement
+            if self._board.unit_at(destination) is not None:
+                conflicts[unit] = destination
+            else:
+                reservations.setdefault(destination, []).append((unit, remaining))
+
+        for destination, contenders in reservations.items():
+            if len(contenders) == 1:
+                continue
+            winner = self._move_winner(contenders)
+            for unit, _ in contenders:
+                if unit is not winner:
+                    conflicts[unit] = destination
+        return conflicts

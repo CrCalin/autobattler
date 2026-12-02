@@ -26,7 +26,7 @@ from shared.game.player_action import (
 from shared.game.player_state import PlayerState, Resource
 from shared.game.units import UNIT_TYPES
 from shared.game.units.unit import Unit, UnitType
-from shared.network import DisconnectEvent, ReadyEvent, ReadyResultEvent, RoundOutcome, RoundResultEvent
+from shared.network import DisconnectEvent, Event, ReadyEvent, ReadyResultEvent, RoundOutcome, RoundResultEvent
 from shared.utils import clamp
 
 BUILDING_SLOT_SIZE = 40
@@ -287,35 +287,43 @@ class GameScene(scenes.Scene):
             self.game.attempt_reconnection()
             return
         for event in conn.poll():
-            if isinstance(event, (ReadyResultEvent, RoundResultEvent)) and event.round_number != self.round_number:
-                raise RuntimeError(f"Received result for round {event.round_number}, expected {self.round_number}")
-            if isinstance(event, ReadyResultEvent):
-                if not self.ready_pending:
-                    raise RuntimeError("Received a Ready result without a pending submission")
-                self.ready_pending = False
-                if event.invalid_action_index is None:
-                    self.game_state.player(0).ready = True
-                    self.ready_label.text = "Ready!"
-                else:
-                    index = event.invalid_action_index
-                    if event.reason is None:
-                        raise RuntimeError(f"Server rejected action {index} without a reason")
-                    if not 0 <= index < len(self.player_actions):
-                        raise RuntimeError(f"Server rejected action {index}, which was not submitted")
-                    action = self._describe_action(self.player_actions[index])
-                    self._restore_action_prefix(index)
-                    self.ready_label.text = "Ready"
-                    self.status.text = f"{action}: {event.reason.value}"
-            elif isinstance(event, RoundResultEvent):
-                if not self.ready_pending and not self.game_state.player(0).ready:
-                    raise RuntimeError("Received a round result before submitting Ready")
-                if self.playback is not None:
-                    raise RuntimeError(f"Received a second result for round {event.round_number}")
-                self.playback = CombatPlayback(event)
-                self.ready_label.text = "Combat"
-            else:
-                self.game.default_network_event_handler(event)
+            self._handle_round_event(event)
+        self._advance_playback(delta_time)
 
+    def _handle_round_event(self, event: Event):
+        if isinstance(event, (ReadyResultEvent, RoundResultEvent)) and event.round_number != self.round_number:
+            raise RuntimeError(f"Received result for round {event.round_number}, expected {self.round_number}")
+        if isinstance(event, ReadyResultEvent):
+            self._handle_ready_result(event)
+        elif isinstance(event, RoundResultEvent):
+            if not self.ready_pending and not self.game_state.player(0).ready:
+                raise RuntimeError("Received a round result before submitting Ready")
+            if self.playback is not None:
+                raise RuntimeError(f"Received a second result for round {event.round_number}")
+            self.playback = CombatPlayback(event)
+            self.ready_label.text = "Combat"
+        else:
+            self.game.default_network_event_handler(event)
+
+    def _handle_ready_result(self, event: ReadyResultEvent):
+        if not self.ready_pending:
+            raise RuntimeError("Received a Ready result without a pending submission")
+        self.ready_pending = False
+        index = event.invalid_action_index
+        if index is None:
+            self.game_state.player(0).ready = True
+            self.ready_label.text = "Ready!"
+            return
+        if event.reason is None:
+            raise RuntimeError(f"Server rejected action {index} without a reason")
+        if not 0 <= index < len(self.player_actions):
+            raise RuntimeError(f"Server rejected action {index}, which was not submitted")
+        action = self._describe_action(self.player_actions[index])
+        self._restore_action_prefix(index)
+        self.ready_label.text = "Ready"
+        self.status.text = f"{action}: {event.reason.value}"
+
+    def _advance_playback(self, delta_time: float):
         if self.playback is None:
             return
         finished = self.playback.update(delta_time)
@@ -332,9 +340,21 @@ class GameScene(scenes.Scene):
             self._show_match_result(result.outcome)
             return
 
+        self._start_next_round(result)
+        self._show_round_summary(result, mismatch_tick)
+
+    def _start_next_round(self, result: RoundResultEvent):
         self.playback = None
         self.round_number += 1
         self.ready_pending = False
+        self._restore_round_state(result)
+        self.preparation_start = deepcopy(self.game_state)
+        self._refresh_sprites()
+        self.player_actions.clear()
+        self._reset_action_selection()
+        self.ready_label.text = "Ready"
+
+    def _restore_round_state(self, result: RoundResultEvent):
         self.game_state = GameState()
         player = self.game_state.player(0)
         enemy = self.game_state.player(1)
@@ -355,11 +375,8 @@ class GameScene(scenes.Scene):
             unit = UNIT_TYPES[entry.unit_type]((x, y), self.game_state)
             unit.apply_upgrades(entry.upgrades)
             self.game_state.add_unit(player, unit)
-        self.preparation_start = deepcopy(self.game_state)
-        self._refresh_sprites()
-        self.player_actions.clear()
-        self._reset_action_selection()
-        self.ready_label.text = "Ready"
+
+    def _show_round_summary(self, result: RoundResultEvent, mismatch_tick: int | None):
         self.status.text = f"Round {result.round_number}: {result.outcome.value.capitalize()}"
         if result.castle_damage:
             castle = "Enemy castle" if result.outcome is RoundOutcome.WIN else "Your castle"
@@ -400,75 +417,100 @@ class GameScene(scenes.Scene):
             return
 
         world_x, world_y, _ = self.camera.unproject((x, y))
-        if self.game.username is not None and self.ready_button.point_in_rect((world_x, world_y)):
-            self._submit_ready()
+        point = (world_x, world_y)
+        if self._handle_control_click(point) or self._select_shop_slot(point):
             return
-        if self.undo_button.point_in_rect((world_x, world_y)):
+        if self.selling:
+            self._sell_at(point)
+            return
+        if self._try_upgrade_at(point) or self._try_place_building_at(point):
+            return
+        self._handle_unit_tile_click(Board.pos_to_cell(*point))
+
+    def _handle_control_click(self, point: tuple[float, float]) -> bool:
+        if self.game.username is not None and self.ready_button.point_in_rect(point):
+            self._submit_ready()
+            return True
+        if self.undo_button.point_in_rect(point):
             if self.player_actions:
                 self._restore_action_prefix(len(self.player_actions) - 1)
                 self._reset_action_selection(clear_status=True)
-            return
-        if self.sell_button.point_in_rect((world_x, world_y)):
+            return True
+        if self.sell_button.point_in_rect(point):
             player = self.game_state.player(0)
             if player.units or player.buildings:
                 selling = not self.selling
                 self._reset_action_selection()
                 self.selling = selling
-            return
+            return True
+        return False
+
+    def _select_shop_slot(self, point: tuple[float, float]) -> bool:
         for kind, slot in self.building_shop_slots.items():
-            if slot.point_in_rect((world_x, world_y)):
+            if slot.point_in_rect(point):
                 building_type = BUILDING_TYPES.get(kind)
                 if building_type is None:
                     self._show_action_rejection(ActionRejection.UNAVAILABLE)
-                    return
+                    return True
                 if not self.game_state.player(0).can_afford(building_type.COST):
                     self._show_action_rejection(ActionRejection.NOT_ENOUGH_RESOURCES)
-                    return
+                    return True
                 self._reset_action_selection()
                 self.selected_slot = slot
-                return
+                return True
         for unit_type, slot in self.shop_slots.items():
-            if slot.point_in_rect((world_x, world_y)):
+            if slot.point_in_rect(point):
                 unit_class = UNIT_TYPES.get(unit_type)
                 if unit_class is None:
                     self._show_action_rejection(ActionRejection.UNAVAILABLE)
-                    return
+                    return True
                 if not self.game_state.can_buy(self.game_state.player(0), unit_class):
                     self._show_action_rejection(ActionRejection.NOT_ENOUGH_GOLD)
-                    return
+                    return True
                 self._reset_action_selection()
                 self.selected_slot = slot
-                return
+                return True
+        return False
 
-        if self.selling:
-            for index, slot in enumerate(self.building_slots[0]):
-                if slot.point_in_rect((world_x, world_y)):
-                    if self._record_action(SellBuildingAction(index)):
-                        self._reset_action_selection()
-                    return
-            if self._record_action(SellUnitAction(Board.pos_to_cell(world_x, world_y))):
-                self._reset_action_selection()
-            return
+    def _friendly_building_slot_at(self, point: tuple[float, float]) -> int | None:
+        # You'd think building slots would be implemented using the Board class, but i'm very very lazy
+        for index, slot in enumerate(self.building_slots[0]):
+            if slot.point_in_rect(point):
+                return index
+        return None
+
+    def _sell_at(self, point: tuple[float, float]):
+        index = self._friendly_building_slot_at(point)
+        if index is not None:
+            action = SellBuildingAction(index)
+        else:
+            action = SellUnitAction(Board.pos_to_cell(*point))
+        if self._record_action(action):
+            self._reset_action_selection()
+
+    def _try_upgrade_at(self, point: tuple[float, float]) -> bool:
         selected_unit = self.selected_unit
-        if selected_unit is not None:
-            upgrade_id = self.upgrade_panel.upgrade_at((world_x, world_y))
-            if upgrade_id is not None:
-                upgrade = selected_unit.available_upgrades()[upgrade_id]
-                if self.game_state.player(0).can_afford(upgrade.cost):
-                    if self._record_action(UpgradeUnitAction(selected_unit.get_board_position(), upgrade_id)):
-                        self._select_unit(selected_unit)
-                return
+        if selected_unit is None:
+            return False
+        upgrade_id = self.upgrade_panel.upgrade_at(point)
+        if upgrade_id is None:
+            return False
+        upgrade = selected_unit.available_upgrades()[upgrade_id]
+        if self.game_state.player(0).can_afford(upgrade.cost):
+            if self._record_action(UpgradeUnitAction(selected_unit.get_board_position(), upgrade_id)):
+                self._select_unit(selected_unit)
+        return True
+
+    def _try_place_building_at(self, point: tuple[float, float]) -> bool:
         for kind, shop_slot in self.building_shop_slots.items():
             if self.selected_slot == shop_slot:
-                # You'd think building slots would be implemented using the Board class, but i'm very very lazy
-                for index, slot in enumerate(self.building_slots[0]):
-                    if slot.point_in_rect((world_x, world_y)):
-                        if self._record_action(PlaceBuildingAction(index, kind)):
-                            self._reset_action_selection()
-                        return
-                self._reset_action_selection()
-                return
-        cell = Board.pos_to_cell(world_x, world_y)
+                index = self._friendly_building_slot_at(point)
+                if index is None or self._record_action(PlaceBuildingAction(index, kind)):
+                    self._reset_action_selection()
+                return True
+        return False
+
+    def _handle_unit_tile_click(self, cell: tuple[int, int]):
         cell_x, cell_y = cell
         if not (0 <= cell_x < BOARD_SIZE_X // 2 and 0 <= cell_y < BOARD_SIZE_Y):
             self._reset_action_selection()
@@ -560,18 +602,34 @@ class GameScene(scenes.Scene):
     def draw_scene(self):
         self.background.draw(pixelated=True)
         player = self.game_state.player(0)
-        for unit_type, slot in self.shop_slots.items():
-            unit_class = UNIT_TYPES.get(unit_type)
-            if unit_class is None or not self.game_state.can_buy(player, unit_class):
-                draw_rect_filled(slot, UNAFFORDABLE_SHOP_TINT)
+        self._dim_unavailable_units(player)
         self._draw_castle_health()
         self._draw_buildings()
         self._draw_building_shop(player)
         self._draw_resource_balances(player)
+        self._draw_units()
+        self._draw_selection()
+        for text in self.unit_shop_text:
+            text.draw()
+        self.upgrade_panel.draw(player, UNAFFORDABLE_SHOP_TINT)
+        self._draw_preparation_controls(player)
+        self._draw_status()
+        if self.match_finished:
+            draw_rect_filled(LBWH(0, 0, GAME_WIDTH, GAME_HEIGHT), (0, 0, 0, 185))
+
+    def _dim_unavailable_units(self, player: PlayerState):
+        for unit_type, slot in self.shop_slots.items():
+            unit_class = UNIT_TYPES.get(unit_type)
+            if unit_class is None or not self.game_state.can_buy(player, unit_class):
+                draw_rect_filled(slot, UNAFFORDABLE_SHOP_TINT)
+
+    def _draw_units(self):
         if self.playback is None:
             self.unit_sprites.draw(pixelated=True)
         else:
             self.playback.draw(self.castle_health_bars[0].center, self.castle_health_bars[1].center)
+
+    def _draw_selection(self):
         if self.selected_slot is not None:
             draw_rect_filled(self.enemy_field, (255, 0, 0, 80))
             draw_rect_filled(self.enemy_building_area, (255, 0, 0, 80))
@@ -583,10 +641,9 @@ class GameScene(scenes.Scene):
         elif self.selected_unit is not None:
             x, y = Board.cell_to_pos(*self.selected_unit.get_board_position())
             draw_rect_outline(XYWH(x + 2, y + 2, BOARD_CELLS_SIZE_X - 4, BOARD_CELLS_SIZE_Y - 4), color.WHITE)
-        for text in self.unit_shop_text:
-            text.draw()
-        self.upgrade_panel.draw(player, UNAFFORDABLE_SHOP_TINT)
-        editing = not self.ready_pending and not self.game_state.player(0).ready
+
+    def _draw_preparation_controls(self, player: PlayerState):
+        editing = not self.ready_pending and not player.ready
         self.undo_label.color = color.WHITE if editing and self.player_actions else color.GRAY
         draw_rect_outline(self.undo_button, self.undo_label.color)
         self.undo_label.draw()
@@ -596,14 +653,15 @@ class GameScene(scenes.Scene):
         if self.game.username is not None:
             draw_rect_outline(self.ready_button, color.WHITE)
             self.ready_label.draw()
-        if self.status.text:
-            width = self.status.width
-            assert width is not None
-            background = LBWH(
-                self.status.x - width / 2 - 4, self.status.y - 4,
-                width + 8, self.status.content_height + 8,
-            )
-            draw_rect_filled(background, (24, 24, 30))
-            self.status.draw()
-        if self.match_finished:
-            draw_rect_filled(LBWH(0, 0, GAME_WIDTH, GAME_HEIGHT), (0, 0, 0, 185))
+
+    def _draw_status(self):
+        if not self.status.text:
+            return
+        width = self.status.width
+        assert width is not None
+        background = LBWH(
+            self.status.x - width / 2 - 4, self.status.y - 4,
+            width + 8, self.status.content_height + 8,
+        )
+        draw_rect_filled(background, (24, 24, 30))
+        self.status.draw()
