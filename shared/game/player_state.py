@@ -37,8 +37,8 @@ class PlayerState:
         self.resources = STARTING_RESOURCES.copy()
         self.ready = False
 
-    def can_afford_building(self, building: type[Building]) -> bool:
-        return all(self.resources[resource] >= amount for resource, amount in building.COST.items())
+    def can_afford(self, cost: dict[Resource, int]) -> bool:
+        return all(self.resources[resource] >= amount for resource, amount in cost.items())
 
     @property
     def building_kinds(self) -> dict[int, BuildingKind]:

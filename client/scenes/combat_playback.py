@@ -67,6 +67,7 @@ class CombatPlayback:
             outline = FRIENDLY_OUTLINE if index == result.player_index else ENEMY_OUTLINE
             for entry in formation:
                 unit = UNIT_TYPES[entry.unit_type](entry.cell, self.game_state)
+                unit.apply_upgrades(entry.upgrades)
                 self.game_state.add_unit(self.game_state.player(index), unit)
                 sprite = UnitSprite(unit, outline)
                 self.unit_sprites[unit] = sprite

@@ -1,11 +1,13 @@
 from functools import partial
 import math
 from collections import deque
+from collections.abc import Sequence
 from enum import IntEnum
 from nt import close
 from typing import ClassVar, TYPE_CHECKING
 
 from ..constants import BOARD_SIZE_X, BOARD_SIZE_Y
+from ..upgrade import Upgrade, UpgradeId
 
 if TYPE_CHECKING:
     from ..game_state import GameState
@@ -44,6 +46,7 @@ class Unit:
     """
     COST: ClassVar[int]
     UPKEEP: ClassVar[int]
+    UPGRADES: ClassVar[dict[UpgradeId, Upgrade]] = {}
     _target: Unit | None = None
 
     _move_speed: int
@@ -61,6 +64,29 @@ class Unit:
         self.starting_position = position
         self._game_state = game_state
         self._health = self._max_health
+        self.upgrades: list[UpgradeId] = []
+
+    @property
+    def level(self) -> int:
+        return 1 + len(self.upgrades)
+
+    def available_upgrades(self) -> dict[UpgradeId, Upgrade]:
+        last_upgrade = self.upgrades[-1] if self.upgrades else None
+        return {
+            key: upgrade
+            for key, upgrade in self.UPGRADES.items()
+            if upgrade.prerequisite is last_upgrade and key not in self.upgrades
+        }
+
+    def apply_upgrades(self, upgrades: Sequence[UpgradeId]):
+        for upgrade in upgrades:
+            if upgrade not in self.available_upgrades():
+                raise ValueError(f"{upgrade.name} is unavailable for {self.unit_type.name}")
+            self._apply_upgrade_effect(upgrade)
+            self.upgrades.append(upgrade)
+
+    def _apply_upgrade_effect(self, upgrade: UpgradeId) -> None:
+        raise ValueError(f"{upgrade.name} has no effect defined for {self.unit_type.name}")
 
     def combat_state(self) -> dict[str, object]:
         action, destination, remaining = self._action
@@ -68,6 +94,7 @@ class Unit:
             "start": self.starting_position,
             "position": self._board_position,
             "type": self.unit_type.name,
+            "upgrades": [upgrade.value for upgrade in self.upgrades],
             "health": self._health,
             "target": self._target.starting_position if self._target is not None else None,
             "action": action.name,

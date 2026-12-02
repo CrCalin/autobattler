@@ -16,6 +16,7 @@ from .building import BUILDING_TYPES
 from .constants import BOARD_SIZE_X, BOARD_SIZE_Y, BUILDING_COLUMNS, BUILDING_ROWS, COMBAT_TICK_LIMIT
 from .player_action import (
     ActionRejection, PlaceBuildingAction, PlaceUnitAction, PreparationAction, SellBuildingAction, SellUnitAction,
+    UpgradeUnitAction,
 )
 from .units import UNIT_TYPES
 
@@ -50,7 +51,7 @@ class GameState:
             return self.place_building(self.player(player_index), action)
         if isinstance(action, SellBuildingAction):
             return self.sell_building(self.player(player_index), action.slot)
-        if not isinstance(action, (PlaceUnitAction, SellUnitAction)):
+        if not isinstance(action, (PlaceUnitAction, SellUnitAction, UpgradeUnitAction)):
             return ActionRejection.UNAVAILABLE
 
         x, y = action.cell
@@ -72,6 +73,17 @@ class GameState:
             new_unit = unit_class(cell, self)
             player.resources[Resource.GOLD] -= new_unit.COST
             self.add_unit(player, new_unit)
+        elif isinstance(action, UpgradeUnitAction):
+            if unit is None or unit not in player.units:
+                return ActionRejection.NO_UNIT_TO_UPGRADE
+            upgrade = unit.available_upgrades().get(action.upgrade)
+            if upgrade is None:
+                return ActionRejection.UPGRADE_UNAVAILABLE
+            if not player.can_afford(upgrade.cost):
+                return ActionRejection.NOT_ENOUGH_RESOURCES
+            unit.apply_upgrades((action.upgrade,))
+            for resource, amount in upgrade.cost.items():
+                player.resources[resource] -= amount
         elif unit is None or not self.sell_unit(player, unit):
             return ActionRejection.NO_UNIT_TO_SELL
         return None
@@ -84,8 +96,8 @@ class GameState:
             return ActionRejection.INVALID_BUILDING_SLOT
         if action.slot in player.buildings:
             return ActionRejection.BUILDING_SLOT_OCCUPIED
-        if not player.can_afford_building(building_type):
-            return ActionRejection.NOT_ENOUGH_BUILDING_RESOURCES
+        if not player.can_afford(building_type.COST):
+            return ActionRejection.NOT_ENOUGH_RESOURCES
         for resource, amount in building_type.COST.items():
             player.resources[resource] -= amount
         player.buildings[action.slot] = building_type()

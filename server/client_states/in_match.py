@@ -45,8 +45,8 @@ class InMatchState(ClientStateBase):
 
         combat = await asyncio.to_thread(GameState.simulate_combat, candidate)
         formations = (
-            [FormationUnit(unit.get_board_position(), unit.unit_type) for unit in candidate.player(0).units],
-            [FormationUnit(unit.get_board_position(), unit.unit_type) for unit in candidate.player(1).units],
+            [FormationUnit(unit.get_board_position(), unit.unit_type, tuple(unit.upgrades)) for unit in candidate.player(0).units],
+            [FormationUnit(unit.get_board_position(), unit.unit_type, tuple(unit.upgrades)) for unit in candidate.player(1).units],
         )
         winner = combat.winner
         if winner is not None:

@@ -12,10 +12,11 @@ from websockets import ConnectionClosed
 from client.constants import GAME_HEIGHT, GAME_WIDTH
 from client import scenes
 from client.scenes.combat_playback import CombatPlayback, ENEMY_OUTLINE, FRIENDLY_OUTLINE
-from client.scenes.game_objects.board import BOARD_HEIGHT, BOARD_WIDTH, Board
+from client.scenes.game_objects.board import BOARD_CELLS_SIZE_X, BOARD_CELLS_SIZE_Y, BOARD_HEIGHT, BOARD_WIDTH, Board
 from client.scenes.game_objects.units.unit_sprite import UnitSprite
+from client.scenes.game_objects.upgrade_panel import UpgradePanel
 from client.ui_helpers import tree_from_dict
-from shared.game.building import BUILDING_TYPES, Bank, BuildingKind
+from shared.game.building import BUILDING_TYPES, BuildingKind
 from shared.game.constants import BOARD_SIZE_X, BOARD_SIZE_Y, BUILDING_COLUMNS, BUILDING_ROWS, CASTLE_MAX_HEALTH
 from shared.game.game_state import GameState
 from shared.game.player_action import (
@@ -24,7 +25,7 @@ from shared.game.player_action import (
 )
 from shared.game.player_state import PlayerState, Resource
 from shared.game.units import UNIT_TYPES
-from shared.game.units.unit import UnitType
+from shared.game.units.unit import Unit, UnitType
 from shared.network import DisconnectEvent, ReadyEvent, ReadyResultEvent, RoundOutcome, RoundResultEvent
 from shared.utils import clamp
 
@@ -36,6 +37,7 @@ UNAFFORDABLE_SHOP_TINT = (32, 32, 32, 150)
 class GameScene(scenes.Scene):
     def _init_game(self):
         self.selected_slot: Rect | None = None
+        self.selected_unit: Unit | None = None
         self.selling = False
         self.preparation_start = GameState()
         self.game_state = deepcopy(self.preparation_start)
@@ -145,18 +147,8 @@ class GameScene(scenes.Scene):
             BuildingKind.LUMBER_MILL: LBWH(5, 5, 18, 18),
             BuildingKind.MINE: LBWH(42, 25, 18, 18),
         }
-        self.bank_texture = load_texture("client/assets/bank.png")
-        # Each price stores its resource, icon rectangle, and amount label.
-        self.bank_prices: list[tuple[Resource, Rect, Text]] = []
-        price_bottom = 31 + (len(Bank.COST) - 1) * 4
-        for index, (resource, amount) in enumerate(Bank.COST.items()):
-            icon = LBWH(25, price_bottom - index * 8, 6, 6)
-            label = Text(
-                f"${amount}", icon.right + 2, icon.center_y,
-                font_size=6, font_name="Tiny5", anchor_y="center",
-            )
-            self.bank_prices.append((resource, icon, label))
-        # TODO: make more general, for all building types
+        self.building_textures = {BuildingKind.BANK: load_texture("client/assets/bank.png")}
+        self.building_price = Text("", 0, 0, font_size=6, font_name="Tiny5", anchor_y="center")
         self.background.append(buildings_panel)
 
     def _init_resource_panel(self, buy_menu_sprite: Sprite):
@@ -166,6 +158,10 @@ class GameScene(scenes.Scene):
             Resource.IRON: load_texture("client/assets/iron.png"),
             Resource.GEMS: load_texture("client/assets/gem.png"),
         }
+        self.upgrade_panel = UpgradePanel(
+            LBWH(buy_menu_sprite.center_x, 0, buy_menu_sprite.width / 2, buy_menu_sprite.height),
+            self.resource_icons,
+        )
         resource_panel = Sprite(
             "client/assets/resource_panel.png",
             scale=1,
@@ -244,8 +240,8 @@ class GameScene(scenes.Scene):
                 return f"placed {unit_type.name.lower()}"
             case SellUnitAction():
                 return "sold fighter"
-            case UpgradeUnitAction():
-                return "upgraded fighter"
+            case UpgradeUnitAction(upgrade=upgrade):
+                return f"upgraded {upgrade.value.replace('_', ' ')}"
             case PlaceBuildingAction(kind=kind):
                 return f"placed {kind.value.replace('_', ' ') if kind is not None else 'building'}"
             case SellBuildingAction():
@@ -255,6 +251,8 @@ class GameScene(scenes.Scene):
 
     def _reset_action_selection(self, *, clear_status: bool = False):
         self.selected_slot = None
+        self.selected_unit = None
+        self.upgrade_panel.clear()
         self.selling = False
         if clear_status:
             self.status.text = ""
@@ -262,6 +260,10 @@ class GameScene(scenes.Scene):
     def _show_action_rejection(self, reason: ActionRejection):
         self._reset_action_selection()
         self.status.text = reason.value
+
+    def _select_unit(self, unit: Unit):
+        self.selected_unit = unit
+        self.upgrade_panel.show(f"{unit.unit_type.name.title()} Lv. {unit.level}", unit.available_upgrades())
 
     def _submit_ready(self):
         conn = self.game.conn
@@ -350,7 +352,9 @@ class GameScene(scenes.Scene):
             x, y = entry.cell
             if result.player_index == 1:
                 x = BOARD_SIZE_X - 1 - x
-            self.game_state.add_unit(player, UNIT_TYPES[entry.unit_type]((x, y), self.game_state))
+            unit = UNIT_TYPES[entry.unit_type]((x, y), self.game_state)
+            unit.apply_upgrades(entry.upgrades)
+            self.game_state.add_unit(player, unit)
         self.preparation_start = deepcopy(self.game_state)
         self._refresh_sprites()
         self.player_actions.clear()
@@ -407,19 +411,21 @@ class GameScene(scenes.Scene):
         if self.sell_button.point_in_rect((world_x, world_y)):
             player = self.game_state.player(0)
             if player.units or player.buildings:
-                self.selling = not self.selling
-                self.selected_slot = None
+                selling = not self.selling
+                self._reset_action_selection()
+                self.selling = selling
             return
         for kind, slot in self.building_shop_slots.items():
             if slot.point_in_rect((world_x, world_y)):
-                if kind is not BuildingKind.BANK:
+                building_type = BUILDING_TYPES.get(kind)
+                if building_type is None:
                     self._show_action_rejection(ActionRejection.UNAVAILABLE)
                     return
-                if not self.game_state.player(0).can_afford_building(Bank):
-                    self._show_action_rejection(ActionRejection.NOT_ENOUGH_BUILDING_RESOURCES)
+                if not self.game_state.player(0).can_afford(building_type.COST):
+                    self._show_action_rejection(ActionRejection.NOT_ENOUGH_RESOURCES)
                     return
+                self._reset_action_selection()
                 self.selected_slot = slot
-                self.selling = False
                 return
         for unit_type, slot in self.shop_slots.items():
             if slot.point_in_rect((world_x, world_y)):
@@ -430,8 +436,8 @@ class GameScene(scenes.Scene):
                 if not self.game_state.can_buy(self.game_state.player(0), unit_class):
                     self._show_action_rejection(ActionRejection.NOT_ENOUGH_GOLD)
                     return
+                self._reset_action_selection()
                 self.selected_slot = slot
-                self.selling = False
                 return
 
         if self.selling:
@@ -443,21 +449,36 @@ class GameScene(scenes.Scene):
             if self._record_action(SellUnitAction(Board.pos_to_cell(world_x, world_y))):
                 self._reset_action_selection()
             return
-        if self.selected_slot is None:
-            return
-        if self.selected_slot == self.building_shop_slots[BuildingKind.BANK]:
-            # You'd think building slots would be implemented using the Board class, but i'm very very lazy
-            for index, slot in enumerate(self.building_slots[0]):
-                if slot.point_in_rect((world_x, world_y)):
-                    if self._record_action(PlaceBuildingAction(index, BuildingKind.BANK)):
-                        self._reset_action_selection()
-                    return
-            self._reset_action_selection()
-            return
+        selected_unit = self.selected_unit
+        if selected_unit is not None:
+            upgrade_id = self.upgrade_panel.upgrade_at((world_x, world_y))
+            if upgrade_id is not None:
+                upgrade = selected_unit.available_upgrades()[upgrade_id]
+                if self.game_state.player(0).can_afford(upgrade.cost):
+                    if self._record_action(UpgradeUnitAction(selected_unit.get_board_position(), upgrade_id)):
+                        self._select_unit(selected_unit)
+                return
+        for kind, shop_slot in self.building_shop_slots.items():
+            if self.selected_slot == shop_slot:
+                # You'd think building slots would be implemented using the Board class, but i'm very very lazy
+                for index, slot in enumerate(self.building_slots[0]):
+                    if slot.point_in_rect((world_x, world_y)):
+                        if self._record_action(PlaceBuildingAction(index, kind)):
+                            self._reset_action_selection()
+                        return
+                self._reset_action_selection()
+                return
         cell = Board.pos_to_cell(world_x, world_y)
         cell_x, cell_y = cell
         if not (0 <= cell_x < BOARD_SIZE_X // 2 and 0 <= cell_y < BOARD_SIZE_Y):
             self._reset_action_selection()
+            return
+        if self.selected_slot is None:
+            unit = self.game_state.board.unit_at(cell)
+            if unit is None:
+                self._reset_action_selection()
+            else:
+                self._select_unit(unit)
             return
         for unit_type, slot in self.shop_slots.items():
             if self.selected_slot == slot:
@@ -501,10 +522,28 @@ class GameScene(scenes.Scene):
                 result = self.playback.result
                 server_index = result.player_index if side == 0 else 1 - result.player_index
                 buildings = result.buildings[server_index]
-            for index, slot in enumerate(slots):
-                if buildings.get(index) is BuildingKind.BANK:
+            for index, kind in buildings.items():
+                texture = self.building_textures.get(kind)
+                if texture is not None:
+                    slot = slots[index]
                     rect = XYWH(slot.center_x, slot.center_y, BUILDING_ICON_SIZE, BUILDING_ICON_SIZE)
-                    draw_texture_rect(self.bank_texture, rect, pixelated=True)
+                    draw_texture_rect(texture, rect, pixelated=True)
+
+    def _draw_building_shop(self, player: PlayerState):
+        for kind, slot in self.building_shop_slots.items():
+            building_type = BUILDING_TYPES.get(kind)
+            if building_type is None or not player.can_afford(building_type.COST):
+                draw_rect_filled(slot, UNAFFORDABLE_SHOP_TINT)
+            if building_type is None:
+                continue
+            price_bottom = slot.center_y - 3 + (len(building_type.COST) - 1) * 4
+            for index, (resource, amount) in enumerate(building_type.COST.items()):
+                icon = LBWH(slot.right + 2, price_bottom - index * 8, 6, 6)
+                draw_texture_rect(self.resource_icons[resource], icon, pixelated=True)
+                self.building_price.x = icon.right + 2
+                self.building_price.y = icon.center_y
+                self.building_price.text = f"${amount}"
+                self.building_price.draw()
 
     def _draw_resource_balances(self, player: PlayerState):
         for resource, (icon, label) in self.resource_balances.items():
@@ -527,12 +566,7 @@ class GameScene(scenes.Scene):
                 draw_rect_filled(slot, UNAFFORDABLE_SHOP_TINT)
         self._draw_castle_health()
         self._draw_buildings()
-        for kind, slot in self.building_shop_slots.items():
-            if kind is not BuildingKind.BANK or not player.can_afford_building(Bank):
-                draw_rect_filled(slot, UNAFFORDABLE_SHOP_TINT)
-        for resource, icon, label in self.bank_prices:
-            draw_texture_rect(self.resource_icons[resource], icon, pixelated=True)
-            label.draw()
+        self._draw_building_shop(player)
         self._draw_resource_balances(player)
         if self.playback is None:
             self.unit_sprites.draw(pixelated=True)
@@ -546,8 +580,12 @@ class GameScene(scenes.Scene):
             draw_rect_filled(self.board_area, (255, 0, 0, 80))
             draw_rect_filled(self.player_building_area, (255, 0, 0, 80))
             draw_rect_filled(self.enemy_building_area, (255, 0, 0, 80))
+        elif self.selected_unit is not None:
+            x, y = Board.cell_to_pos(*self.selected_unit.get_board_position())
+            draw_rect_outline(XYWH(x + 2, y + 2, BOARD_CELLS_SIZE_X - 4, BOARD_CELLS_SIZE_Y - 4), color.WHITE)
         for text in self.unit_shop_text:
             text.draw()
+        self.upgrade_panel.draw(player, UNAFFORDABLE_SHOP_TINT)
         editing = not self.ready_pending and not self.game_state.player(0).ready
         self.undo_label.color = color.WHITE if editing and self.player_actions else color.GRAY
         draw_rect_outline(self.undo_button, self.undo_label.color)

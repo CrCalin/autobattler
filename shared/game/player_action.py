@@ -3,6 +3,7 @@ from msgspec import Struct
 
 from .building import BuildingKind
 from .units.unit import UnitType
+from .upgrade import UpgradeId
 
 
 class ActionRejection(Enum):
@@ -11,10 +12,12 @@ class ActionRejection(Enum):
     TILE_OCCUPIED = "Tile is occupied"
     NOT_ENOUGH_GOLD = "Not enough gold"
     NO_UNIT_TO_SELL = "No unit to sell"
+    NO_UNIT_TO_UPGRADE = "No unit to upgrade"
+    UPGRADE_UNAVAILABLE = "Upgrade unavailable"
     INVALID_BUILDING_SLOT = "Choose one of your building slots"
     BUILDING_SLOT_OCCUPIED = "Building slot is occupied"
     NO_BUILDING_TO_SELL = "No building to sell"
-    NOT_ENOUGH_BUILDING_RESOURCES = "Not enough resources"
+    NOT_ENOUGH_RESOURCES = "Not enough resources"
 
 
 class PlayerAction(Struct, tag=True):
@@ -32,6 +35,7 @@ class SellUnitAction(PlayerAction):
 
 class UpgradeUnitAction(PlayerAction):
     cell: tuple[int, int]
+    upgrade: UpgradeId
 
 
 class PlaceBuildingAction(PlayerAction):

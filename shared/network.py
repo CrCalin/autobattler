@@ -4,6 +4,7 @@ from enum import Enum
 from shared.game.building import BuildingKind
 from shared.game.player_action import ActionRejection, PreparationAction
 from shared.game.units.unit import UnitType
+from shared.game.upgrade import UpgradeId
 
 class EventBase(Struct, tag=True):
     pass
@@ -56,6 +57,7 @@ class RoundOutcome(Enum):
 class FormationUnit(Struct):
     cell: tuple[int, int]
     unit_type: UnitType
+    upgrades: tuple[UpgradeId, ...] = ()
 
 
 class RoundResultEvent(EventBase):

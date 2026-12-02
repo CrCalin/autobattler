@@ -1,14 +1,21 @@
 from typing import TYPE_CHECKING
 
+from ..player_state import Resource
+from ..upgrade import Upgrade, UpgradeId
 from .unit import Unit, UnitType
 
 if TYPE_CHECKING:
     from ..game_state import GameState
 
+DAMAGE_BONUS = 2
+
 class Fighter(Unit):
     unit_type = UnitType.FIGHTER
     COST = 10 # initial cost, in gold
     UPKEEP = 2 # per turn, in gold
+    UPGRADES = {
+        UpgradeId.FIGHTER_DAMAGE: Upgrade("Power Strike", f"+{DAMAGE_BONUS} damage", {Resource.WOOD: 2}),
+    }
 
     def __init__(self, position: tuple[int, int], game_state: GameState):
         self._move_speed = 10
@@ -20,3 +27,10 @@ class Fighter(Unit):
         self._max_health = 100
         self._defense = 0
         super().__init__(position, game_state)
+
+    def _apply_upgrade_effect(self, upgrade: UpgradeId):
+        match upgrade:
+            case UpgradeId.FIGHTER_DAMAGE:
+                self._damage += DAMAGE_BONUS
+            case _:
+                super()._apply_upgrade_effect(upgrade)
