@@ -45,7 +45,8 @@ class GameScene(scenes.Scene):
         self._hud = MatchHUD(self._background, self._shops.buy_menu, self._battlefield.side_width, resource_icons)
 
     def _refresh_sprites(self) -> None:
-        self._battlefield.refresh_units(self._preparation.player.units)
+        state = self._preparation.state
+        self._battlefield.refresh_units(state.player(0).units, state.player(1).units)
 
     def _record_action(self, action: PreparationAction) -> bool:
         reason = self._preparation.record(action)
@@ -181,8 +182,9 @@ class GameScene(scenes.Scene):
         if result.castle_damage:
             castle = "Enemy castle" if result.outcome is RoundOutcome.WIN else "Your castle"
             summary += f"\n{castle}: -{result.castle_damage} HP"
-        if result.dismissed_units:
-            summary += f"\nUpkeep: {len(result.dismissed_units)} dismissed"
+        dismissed = result.dismissed_units[result.player_index]
+        if dismissed:
+            summary += f"\nUpkeep: {len(dismissed)} dismissed"
         if mismatch_tick is not None:
             summary += f"\nDesync at tick {mismatch_tick}"
         self._hud.set_status(summary)

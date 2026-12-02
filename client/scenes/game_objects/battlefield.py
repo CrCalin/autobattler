@@ -2,7 +2,7 @@ from collections.abc import Iterable
 
 from arcade import LBWH, XYWH, Sprite, SpriteList, Text, color, draw_rect_filled, draw_rect_outline, draw_texture_rect, load_texture
 
-from client.constants import FRIENDLY_OUTLINE, GAME_HEIGHT, GAME_WIDTH
+from client.constants import ENEMY_OUTLINE, FRIENDLY_OUTLINE, GAME_HEIGHT, GAME_WIDTH
 from client.scenes.game_objects.board import BOARD_CELLS_SIZE_X, BOARD_CELLS_SIZE_Y, BOARD_HEIGHT, BOARD_WIDTH, Board
 from client.scenes.game_objects.units.unit_sprite import UnitHealthBars, UnitSprite
 from shared.game.building import BuildingKind
@@ -16,6 +16,7 @@ _BUILDING_ICON_SIZE = 32
 class Battlefield:
     def __init__(self, background: SpriteList[Sprite]) -> None:
         self._unit_sprites = SpriteList[UnitSprite]()
+        self._enemy_unit_sprites = SpriteList[UnitSprite]()
         self._health_bars = UnitHealthBars()
         board = Board()
         self.side_width = GAME_WIDTH / 2 - BOARD_WIDTH / 2
@@ -76,13 +77,17 @@ class Battlefield:
                 return index
         return None
 
-    def refresh_units(self, units: Iterable[Unit]) -> None:
+    def refresh_units(self, friendly: Iterable[Unit], enemy: Iterable[Unit]) -> None:
         self._unit_sprites.clear()
-        self._unit_sprites.extend(UnitSprite(unit) for unit in units)
+        self._unit_sprites.extend(UnitSprite(unit) for unit in friendly)
+        self._enemy_unit_sprites.clear()
+        self._enemy_unit_sprites.extend(UnitSprite(unit) for unit in enemy)
 
     def draw_units(self) -> None:
         self._unit_sprites.draw(pixelated=True)
+        self._enemy_unit_sprites.draw(pixelated=True)
         self._health_bars.draw(self._unit_sprites, default_color=FRIENDLY_OUTLINE)
+        self._health_bars.draw(self._enemy_unit_sprites, default_color=ENEMY_OUTLINE)
 
     def draw_buildings(self, friendly: dict[int, BuildingKind], enemy: dict[int, BuildingKind]) -> None:
         for slots, buildings in zip(self._building_slots, (friendly, enemy)):

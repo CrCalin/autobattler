@@ -60,6 +60,10 @@ class FormationUnit(Struct):
     upgrades: tuple[UpgradeId, ...] = ()
 
 
+# Dismissed tiles in server board coordinates, for player 0 then player 1.
+type DismissedUnits = tuple[list[tuple[int, int]], list[tuple[int, int]]]
+
+
 class RoundResultEvent(EventBase):
     round_number: int
     outcome: RoundOutcome
@@ -73,7 +77,7 @@ class RoundResultEvent(EventBase):
     castle_damage: int # Damage dealt to the losing castle, or zero on a draw.
     castle_health: int
     enemy_castle_health: int
-    dismissed_units: list[tuple[int, int]] # Receiving player's dismissed units in server board coordinates.
+    dismissed_units: DismissedUnits
 
 
 type Event = (

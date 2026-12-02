@@ -64,11 +64,12 @@ class Preparation:
 
         for resource, amount in result.resources.items():
             player.resources[Resource[resource]] = amount
-        self._restore_friendly_formation(player, result)
+        self._restore_formation(player, result.player_index, result)
+        self._restore_formation(enemy, 1 - result.player_index, result)
 
-    def _restore_friendly_formation(self, player: PlayerState, result: RoundResultEvent) -> None:
-        for entry in result.formations[result.player_index]:
-            if entry.cell in result.dismissed_units:
+    def _restore_formation(self, player: PlayerState, server_index: int, result: RoundResultEvent) -> None:
+        for entry in result.formations[server_index]:
+            if entry.cell in result.dismissed_units[server_index]:
                 continue
             x, y = entry.cell
             if result.player_index == 1:

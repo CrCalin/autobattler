@@ -8,7 +8,7 @@ from server.server_event import ServerEvent
 from server.server_state import Lobby, ServerState
 from shared.game.game_state import CombatResult, GameState
 from shared.game.player_state import PlayerState
-from shared.network import Event, FormationUnit, ReadyEvent, ReadyResultEvent, RoundOutcome, RoundResultEvent
+from shared.network import DismissedUnits, Event, FormationUnit, ReadyEvent, ReadyResultEvent, RoundOutcome, RoundResultEvent
 
 # The locked formations in server player order.
 type Formations = tuple[list[FormationUnit], list[FormationUnit]]
@@ -69,34 +69,34 @@ class InMatchState(ClientStateBase):
         ]
 
     @staticmethod
-    def _finish_match_or_open_preparation(lobby: Lobby, server_state: ServerState) -> list[list[tuple[int, int]]]:
+    def _finish_match_or_open_preparation(lobby: Lobby, server_state: ServerState) -> DismissedUnits:
         """Return the dismissed tiles for each player in server player order."""
         state = lobby.game_state
-        dismissed: list[list[tuple[int, int]]] = [[], []]
+        dismissed: DismissedUnits = ([], [])
         if state.player(0).castle_health == 0 or state.player(1).castle_health == 0:
             server_state.finish_match(lobby)
             return dismissed
         lobby.round_number += 1
         for index in range(2):
             player = state.player(index)
-            dismissed[index] = state.settle_round_economy(player)
+            dismissed[index].extend(state.settle_round_economy(player))
             player.ready = False
         return dismissed
 
     async def _send_round_results(
         self, lobby: Lobby, round_number: int, combat: CombatResult, formations: Formations,
-        dismissed: list[list[tuple[int, int]]],
+        dismissed: DismissedUnits,
     ) -> None:
         state = lobby.game_state
-        first_result = self._make_round_result(state, round_number, combat, formations, dismissed[0], player_index=0)
-        second_result = self._make_round_result(state, round_number, combat, formations, dismissed[1], player_index=1)
+        first_result = self._make_round_result(state, round_number, combat, formations, dismissed, player_index=0)
+        second_result = self._make_round_result(state, round_number, combat, formations, dismissed, player_index=1)
         first_player, second_player = lobby.players
         await asyncio.gather(first_player.conn.send(first_result), second_player.conn.send(second_result))
 
     @staticmethod
     def _make_round_result(
         state: GameState, round_number: int, combat: CombatResult, formations: Formations,
-        dismissed_units: list[tuple[int, int]], player_index: int,
+        dismissed_units: DismissedUnits, player_index: int,
     ) -> RoundResultEvent:
         if combat.winner is None:
             outcome = RoundOutcome.DRAW
