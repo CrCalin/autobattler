@@ -2,7 +2,7 @@ from arcade import LBWH, MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, Sprite, SpriteLi
 from arcade.gui import UIAnchorLayout, UIBoxLayout, UIFlatButton, UILabel, UIOnClickEvent
 from websockets import ConnectionClosed
 
-from client.constants import GAME_HEIGHT, GAME_WIDTH
+from client.constants import GAME_HEIGHT, GAME_WIDTH, INACTIVE_AREA_TINT
 from client import scenes
 from client.scenes.combat_playback import CombatPlayback
 from client.scenes.game_objects.battlefield import Battlefield
@@ -343,10 +343,14 @@ class GameScene(scenes.Scene):
         self._shops.draw_building_shop(player)
         self._hud.draw_resource_balances(player)
         self._draw_units()
+        if self._playback is None:
+            self._battlefield.draw_opponent_preview_overlay()
         self._draw_selection()
         self._shops.draw_unit_prices()
         self._upgrade_panel.draw(player, UNAFFORDABLE_SHOP_TINT)
         self._draw_preparation_controls(player)
+        if self._playback is not None and not self._match_finished:
+            draw_rect_filled(LBWH(0, 0, GAME_WIDTH, self._shops.buy_menu.height), INACTIVE_AREA_TINT)
         self._hud.draw_status()
         if self._match_finished:
             draw_rect_filled(LBWH(0, 0, GAME_WIDTH, GAME_HEIGHT), (0, 0, 0, 185))

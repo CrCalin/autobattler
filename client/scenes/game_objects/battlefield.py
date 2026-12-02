@@ -2,7 +2,7 @@ from collections.abc import Iterable
 
 from arcade import LBWH, XYWH, Sprite, SpriteList, Text, color, draw_rect_filled, draw_rect_outline, draw_texture_rect, load_texture
 
-from client.constants import ENEMY_OUTLINE, FRIENDLY_OUTLINE, GAME_HEIGHT, GAME_WIDTH
+from client.constants import ENEMY_OUTLINE, FRIENDLY_OUTLINE, GAME_HEIGHT, GAME_WIDTH, INACTIVE_AREA_TINT
 from client.scenes.game_objects.board import BOARD_CELLS_SIZE_X, BOARD_CELLS_SIZE_Y, BOARD_HEIGHT, BOARD_WIDTH, Board
 from client.scenes.game_objects.units.unit_sprite import UnitHealthBars, UnitSprite
 from shared.game.building import BuildingKind
@@ -101,9 +101,15 @@ class Battlefield:
                     self._building_level_label.y = slot.bottom + 1
                     self._building_level_label.draw()
 
+    def draw_opponent_preview_overlay(self) -> None:
+        self._draw_enemy_overlay(INACTIVE_AREA_TINT)
+
     def draw_placement_overlay(self) -> None:
-        draw_rect_filled(self._enemy_field, (255, 0, 0, 80))
-        draw_rect_filled(self._enemy_building_area, (255, 0, 0, 80))
+        self._draw_enemy_overlay((255, 0, 0, 80))
+
+    def _draw_enemy_overlay(self, tint: tuple[int, int, int, int]) -> None:
+        draw_rect_filled(self._enemy_field, tint)
+        draw_rect_filled(self._enemy_building_area, tint)
 
     def draw_sell_overlay(self) -> None:
         draw_rect_filled(self._board_area, (255, 0, 0, 80))
