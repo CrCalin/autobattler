@@ -108,26 +108,34 @@ class Unit:
             case UnitAction.IDLE:
                 self.update_action()
             case UnitAction.MOVING:
-                assert type(self._action[1]) is tuple
-                board = self._game_state.board
-                if self._action[1] == self._board_position or board.unit_at(self._action[1]) is not None:
-                    self.update_action()
-                elif self._action[2] != 0:
-                    self._action = (UnitAction.MOVING, self._action[1], self._action[2] - 1)
-                else:
-                    destination = self._action[1]
-                    self._action = (UnitAction.IDLE, None, 0)
-                    return destination
+                return self._tick_movement()
             case UnitAction.ATTACKING:
-                assert isinstance(self._action[1], Unit)
-                if not self._action[1].alive:
-                    self.update_action()
-                elif self._action[2] != 0:
-                    self._action = (UnitAction.ATTACKING, self._action[1], self._action[2] - 1)
-                else:
-                    target = self._action[1]
-                    self._action = (UnitAction.IDLE, None, 0)
-                    return target
+                return self._tick_attack()
+        return None
+
+    def _tick_movement(self) -> tuple[int, int] | None:
+        assert type(self._action[1]) is tuple
+        board = self._game_state.board
+        if self._action[1] == self._board_position or board.unit_at(self._action[1]) is not None:
+            self.update_action()
+        elif self._action[2] != 0:
+            self._action = (UnitAction.MOVING, self._action[1], self._action[2] - 1)
+        else:
+            destination = self._action[1]
+            self._action = (UnitAction.IDLE, None, 0)
+            return destination
+        return None
+
+    def _tick_attack(self) -> Unit | None:
+        assert isinstance(self._action[1], Unit)
+        if not self._action[1].alive:
+            self.update_action()
+        elif self._action[2] != 0:
+            self._action = (UnitAction.ATTACKING, self._action[1], self._action[2] - 1)
+        else:
+            target = self._action[1]
+            self._action = (UnitAction.IDLE, None, 0)
+            return target
         return None
 
     @property
@@ -180,12 +188,17 @@ class Unit:
                 closest_distance = distance
             elif distance == closest_distance:
                 assert closest is not None
-                # choose the one closest to the middle of the board on the y axis
-                dist1 = math.fabs(closest.get_board_position()[1] - (BOARD_SIZE_Y - 1) / 2)
-                dist2 = math.fabs(unit.get_board_position()[1] - (BOARD_SIZE_Y - 1) / 2)
-                if (dist2, unit.get_board_position()) < (dist1, closest.get_board_position()):
+                if self._target_tiebreaker(unit) < self._target_tiebreaker(closest):
                     closest = unit
         return closest
+
+    @staticmethod
+    def _target_tiebreaker(unit: Unit) -> tuple[float, tuple[int, int]]:
+        """Break ties by distance from the middle row, then by tile coordinates."""
+        # choose the one closest to the middle of the board on the y axis
+        position = unit.get_board_position()
+        distance_from_middle = math.fabs(position[1] - (BOARD_SIZE_Y - 1) / 2)
+        return distance_from_middle, position
         
     def distance_to(self, unit: Unit) -> float:
         x1, y1 = self._board_position
@@ -205,33 +218,42 @@ class Unit:
         if self._target is None or self.in_range(self._target):
             return start
 
-        board = self._game_state.board
         target = self._target.get_board_position()
+        neighbors = self._empty_neighbors(start, unavailable)
+        first_step = self._find_step_into_range(target, neighbors, unavailable)
+        if first_step is not None:
+            return first_step
+        return self._step_closer(target, neighbors)
 
-        
+    def _empty_neighbors(self, cell: tuple[int, int], unavailable: set[tuple[int, int]] | None) -> list[tuple[int, int]]:
+        board = self._game_state.board
+        x, y = cell
+        neighbors = []
+        for nx, ny in ((x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)):
+            if unavailable is not None and (nx, ny) in unavailable:
+                continue
+            if 0 <= nx < BOARD_SIZE_X and 0 <= ny < BOARD_SIZE_Y and board.unit_at((nx, ny)) is None:
+                neighbors.append((nx, ny))
+        return neighbors
 
-        def empty_neighbors(cell: tuple[int, int]) -> list[tuple[int, int]]:
-            x, y = cell
-            neighbors = []
-            for nx, ny in ((x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)):
-                if unavailable is not None and (nx, ny) in unavailable:
-                    continue
-                if 0 <= nx < BOARD_SIZE_X and 0 <= ny < BOARD_SIZE_Y and board.unit_at((nx, ny)) is None:
-                    neighbors.append((nx, ny))
-            return neighbors
-
-        neighbors = empty_neighbors(start)
-        visited = {start, *neighbors}
+    def _find_step_into_range(
+        self, target: tuple[int, int], neighbors: list[tuple[int, int]], unavailable: set[tuple[int, int]] | None,
+    ) -> tuple[int, int] | None:
+        visited = {self._board_position, *neighbors}
+        # Each entry is a tile to explore and the first step taken to reach it.
         queue = deque((cell, cell) for cell in neighbors)
         while queue:
             cell, first_step = queue.popleft()
             if math.dist(cell, target) <= self._range:
                 return first_step
-            for neighbor in empty_neighbors(cell):
+            for neighbor in self._empty_neighbors(cell, unavailable):
                 if neighbor not in visited:
                     visited.add(neighbor)
                     queue.append((neighbor, first_step))
+        return None
 
+    def _step_closer(self, target: tuple[int, int], neighbors: list[tuple[int, int]]) -> tuple[int, int]:
+        start = self._board_position
         closest = min(neighbors, key=partial(math.dist, target), default=start)
         return closest if math.dist(closest, target) < math.dist(start, target) else start
     

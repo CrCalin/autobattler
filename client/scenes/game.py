@@ -52,12 +52,22 @@ class GameScene(scenes.Scene):
         self._init_battlefield()
         buy_menu_sprite = self._init_unit_shop()
         self._init_building_shop(buy_menu_sprite)
+        self._load_resource_icons()
+        self._init_upgrade_panel(buy_menu_sprite)
         self._init_resource_panel(buy_menu_sprite)
 
     def _init_battlefield(self):
         board = Board()
         board_start_x = GAME_WIDTH / 2 - BOARD_WIDTH / 2
         board_end_y = GAME_HEIGHT - BOARD_HEIGHT
+        grid_margin = int((board_start_x - BUILDING_COLUMNS * BUILDING_SLOT_SIZE) / 2)
+        grid_bottom = board_end_y + 1
+        self._init_castle_health(board_start_x)
+        self._init_building_slots(grid_margin, grid_bottom)
+        self._init_placement_overlays(board_start_x, board_end_y, board.center_x)
+        self._add_battlefield_art(board, grid_margin, grid_bottom)
+
+    def _init_castle_health(self, board_start_x: float):
         # Castle UI is stored in local display order, friendly then enemy.
         castle_sides = (0, GAME_WIDTH - board_start_x)
         self.castle_health_backgrounds = [LBWH(x + 4, GAME_HEIGHT - 30, board_start_x - 8, 25) for x in castle_sides]
@@ -66,11 +76,12 @@ class GameScene(scenes.Scene):
             Text("", bar.center_x, bar.bottom - 7, font_size=6, font_name="Tiny5", anchor_x="center", anchor_y="center")
             for bar in self.castle_health_bars
         ]
-        grid_margin = int((board_start_x - BUILDING_COLUMNS * BUILDING_SLOT_SIZE) / 2)
+
+    def _init_building_slots(self, grid_margin: int, grid_bottom: float):
         friendly_slots = [
             LBWH(
                 grid_margin + column * BUILDING_SLOT_SIZE,
-                board_end_y + 1 + row * BUILDING_SLOT_SIZE,
+                grid_bottom + row * BUILDING_SLOT_SIZE,
                 BUILDING_SLOT_SIZE, BUILDING_SLOT_SIZE,
             )
             for row in reversed(range(BUILDING_ROWS))
@@ -78,20 +89,23 @@ class GameScene(scenes.Scene):
         ]
         enemy_slots = [LBWH(GAME_WIDTH - slot.right, slot.bottom, slot.width, slot.height) for slot in friendly_slots]
         self.building_slots = [friendly_slots, enemy_slots]
+
+    def _init_placement_overlays(self, board_start_x: float, board_end_y: float, board_center_x: float):
         self.board_area = LBWH(board_start_x, board_end_y, BOARD_WIDTH, BOARD_HEIGHT)
-        self.enemy_field = LBWH(board.center_x, board_end_y, BOARD_WIDTH / 2, BOARD_HEIGHT)
+        self.enemy_field = LBWH(board_center_x, board_end_y, BOARD_WIDTH / 2, BOARD_HEIGHT)
         self.player_building_area = LBWH(0, board_end_y + 1, board_start_x, BUILDING_ROWS * BUILDING_SLOT_SIZE)
         self.enemy_building_area = LBWH(
             self.enemy_field.right, board_end_y + 1,
             GAME_WIDTH - self.enemy_field.right, BUILDING_ROWS * BUILDING_SLOT_SIZE,
         )
 
-        side_center_x = board_start_x / 2
+    def _add_battlefield_art(self, board: Board, grid_margin: int, grid_bottom: float):
+        side_center_x = self.board_area.left / 2
         self.background.append(Sprite("client/assets/background1.png", center_x=side_center_x, center_y=board.center_y))
         self.background.append(Sprite("client/assets/background2.png", center_x=GAME_WIDTH - side_center_x, center_y=board.center_y))
         building_grid = load_texture("client/assets/building_places.png")
         grid_center_x = grid_margin + building_grid.width / 2
-        grid_center_y = board_end_y + 1 + building_grid.height / 2
+        grid_center_y = grid_bottom + building_grid.height / 2
         self.background.append(Sprite(building_grid, center_x=grid_center_x, center_y=grid_center_y))
         self.background.append(Sprite(building_grid, center_x=GAME_WIDTH - grid_center_x, center_y=grid_center_y))
         self.background.append(board)
@@ -111,6 +125,11 @@ class GameScene(scenes.Scene):
             UnitType.MAGE: LBWH(shop_left + 64, 25, 18, 18),
             UnitType.RANGER: LBWH(shop_left + 64, 5, 18, 18),
         }
+        self._init_unit_prices()
+        self.background.append(buy_menu_sprite)
+        return buy_menu_sprite
+
+    def _init_unit_prices(self):
         self.unit_shop_text = list[Text]()
         for unit_type, slot in self.shop_slots.items():
             unit_class = UNIT_TYPES.get(unit_type)
@@ -130,9 +149,6 @@ class GameScene(scenes.Scene):
             text.label.set_style("margin_bottom", -1)
             self.unit_shop_text.append(text)
 
-        self.background.append(buy_menu_sprite)
-        return buy_menu_sprite
-
     def _init_building_shop(self, buy_menu_sprite: Sprite):
         buildings_panel = Sprite(
             "client/assets/buildings_panel.png",
@@ -151,17 +167,21 @@ class GameScene(scenes.Scene):
         self.building_price = Text("", 0, 0, font_size=6, font_name="Tiny5", anchor_y="center")
         self.background.append(buildings_panel)
 
-    def _init_resource_panel(self, buy_menu_sprite: Sprite):
+    def _load_resource_icons(self):
         self.resource_icons = {
             Resource.GOLD: load_texture("client/assets/coin.png"),
             Resource.WOOD: load_texture("client/assets/wood.png"),
             Resource.IRON: load_texture("client/assets/iron.png"),
             Resource.GEMS: load_texture("client/assets/gem.png"),
         }
+
+    def _init_upgrade_panel(self, buy_menu_sprite: Sprite):
         self.upgrade_panel = UpgradePanel(
             LBWH(buy_menu_sprite.center_x, 0, buy_menu_sprite.width / 2, buy_menu_sprite.height),
             self.resource_icons,
         )
+
+    def _init_resource_panel(self, buy_menu_sprite: Sprite):
         resource_panel = Sprite(
             "client/assets/resource_panel.png",
             scale=1,
@@ -171,7 +191,13 @@ class GameScene(scenes.Scene):
         resource_panel.center_x += buy_menu_sprite.width / 2 + math.ceil(resource_panel.width / 2)
         resource_panel.center_y -= (GAME_HEIGHT - buy_menu_sprite.height) / 2 # Align it to the bottom of the screen
         resource_left = resource_panel.center_x - resource_panel.width / 2
-        self.ready_button = LBWH(resource_left + resource_panel.width - 39, 5, 34, 9)
+        self._init_preparation_controls(resource_left + resource_panel.width)
+        self._init_resource_balances(resource_left)
+        self._init_status_label(resource_panel)
+        self.background.append(resource_panel)
+
+    def _init_preparation_controls(self, panel_right: float):
+        self.ready_button = LBWH(panel_right - 39, 5, 34, 9)
         self.ready_label = Text(
             "Ready", self.ready_button.center_x, self.ready_button.center_y,
             font_size=6, font_name="Tiny5", anchor_x="center", anchor_y="center",
@@ -186,6 +212,8 @@ class GameScene(scenes.Scene):
             "Sell", self.sell_button.center_x, self.sell_button.center_y,
             font_size=6, font_name="Tiny5", anchor_x="center", anchor_y="center",
         )
+
+    def _init_resource_balances(self, resource_left: float):
         gold_color = (255, 220, 140)
         balance_left = resource_left + 5
         self.net_income_label = Text(
@@ -204,12 +232,13 @@ class GameScene(scenes.Scene):
                 font_size=6, font_name="Tiny5", anchor_y="center",
             )
             self.resource_balances[resource] = (icon, label)
+
+    def _init_status_label(self, resource_panel: Sprite):
         self.status = Text(
             "", resource_panel.center_x, resource_panel.center_y + resource_panel.height / 2 + 8,
             font_size=6, font_name="Tiny5", anchor_x="center", anchor_y="bottom",
             multiline=True, width=int(resource_panel.width) - 16, align="center",
         )
-        self.background.append(resource_panel)
 
     def _refresh_sprites(self):
         self.unit_sprites.clear()
@@ -366,6 +395,9 @@ class GameScene(scenes.Scene):
         
         for resource, amount in result.resources.items():
             player.resources[Resource[resource]] = amount
+        self._restore_friendly_formation(player, result)
+
+    def _restore_friendly_formation(self, player: PlayerState, result: RoundResultEvent):
         for entry in result.formations[result.player_index]:
             if entry.cell in result.dismissed_units:
                 continue
@@ -446,6 +478,9 @@ class GameScene(scenes.Scene):
         return False
 
     def _select_shop_slot(self, point: tuple[float, float]) -> bool:
+        return self._select_building_shop_slot(point) or self._select_unit_shop_slot(point)
+
+    def _select_building_shop_slot(self, point: tuple[float, float]) -> bool:
         for kind, slot in self.building_shop_slots.items():
             if slot.point_in_rect(point):
                 building_type = BUILDING_TYPES.get(kind)
@@ -458,6 +493,9 @@ class GameScene(scenes.Scene):
                 self._reset_action_selection()
                 self.selected_slot = slot
                 return True
+        return False
+
+    def _select_unit_shop_slot(self, point: tuple[float, float]) -> bool:
         for unit_type, slot in self.shop_slots.items():
             if slot.point_in_rect(point):
                 unit_class = UNIT_TYPES.get(unit_type)

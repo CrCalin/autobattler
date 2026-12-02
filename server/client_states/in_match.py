@@ -7,6 +7,7 @@ from server.network import GameConnection
 from server.server_event import ServerEvent
 from server.server_state import Lobby, ServerState
 from shared.game.game_state import CombatResult, GameState
+from shared.game.player_state import PlayerState
 from shared.network import Event, FormationUnit, ReadyEvent, ReadyResultEvent, RoundOutcome, RoundResultEvent
 
 # The locked formations in server player order.
@@ -52,16 +53,20 @@ class InMatchState(ClientStateBase):
     async def _play_round(self, lobby: Lobby, server_state: ServerState, round_number: int):
         state = lobby.game_state
         combat = await asyncio.to_thread(GameState.simulate_combat, state)
-        formations = (
-            [FormationUnit(unit.get_board_position(), unit.unit_type, tuple(unit.upgrades)) for unit in state.player(0).units],
-            [FormationUnit(unit.get_board_position(), unit.unit_type, tuple(unit.upgrades)) for unit in state.player(1).units],
-        )
+        formations = (self._capture_formation(state.player(0)), self._capture_formation(state.player(1)))
         if combat.winner is not None:
             loser = state.player(1 - combat.winner)
             loser.castle_health = max(0, loser.castle_health - combat.castle_damage)
 
         dismissed = self._finish_match_or_open_preparation(lobby, server_state)
         await self._send_round_results(lobby, round_number, combat, formations, dismissed)
+
+    @staticmethod
+    def _capture_formation(player: PlayerState) -> list[FormationUnit]:
+        return [
+            FormationUnit(unit.get_board_position(), unit.unit_type, tuple(unit.upgrades))
+            for unit in player.units
+        ]
 
     @staticmethod
     def _finish_match_or_open_preparation(lobby: Lobby, server_state: ServerState) -> list[list[tuple[int, int]]]:
@@ -78,37 +83,36 @@ class InMatchState(ClientStateBase):
             player.ready = False
         return dismissed
 
-    @staticmethod
     async def _send_round_results(
-        lobby: Lobby, round_number: int, combat: CombatResult, formations: Formations,
+        self, lobby: Lobby, round_number: int, combat: CombatResult, formations: Formations,
         dismissed: list[list[tuple[int, int]]],
     ):
-        if combat.winner is None:
-            first_outcome = second_outcome = RoundOutcome.DRAW
-        elif combat.winner == 0:
-            first_outcome, second_outcome = RoundOutcome.WIN, RoundOutcome.LOSS
-        else:
-            first_outcome, second_outcome = RoundOutcome.LOSS, RoundOutcome.WIN
-
-        first_state = lobby.game_state.player(0)
-        second_state = lobby.game_state.player(1)
-        first_resources = {resource.name: amount for resource, amount in first_state.resources.items()}
-        second_resources = {resource.name: amount for resource, amount in second_state.resources.items()}
-        buildings = (first_state.building_kinds, second_state.building_kinds)
+        state = lobby.game_state
+        first_result = self._make_round_result(state, round_number, combat, formations, dismissed[0], player_index=0)
+        second_result = self._make_round_result(state, round_number, combat, formations, dismissed[1], player_index=1)
         first_player, second_player = lobby.players
-        await asyncio.gather(
-            first_player.conn.send(RoundResultEvent(
-                round_number, first_outcome, formations, first_resources, buildings, 0, combat.tick_hashes,
-                castle_damage=combat.castle_damage,
-                castle_health=first_state.castle_health,
-                enemy_castle_health=second_state.castle_health,
-                dismissed_units=dismissed[0],
-            )),
-            second_player.conn.send(RoundResultEvent(
-                round_number, second_outcome, formations, second_resources, buildings, 1, combat.tick_hashes,
-                castle_damage=combat.castle_damage,
-                castle_health=second_state.castle_health,
-                enemy_castle_health=first_state.castle_health,
-                dismissed_units=dismissed[1],
-            )),
+        await asyncio.gather(first_player.conn.send(first_result), second_player.conn.send(second_result))
+
+    @staticmethod
+    def _make_round_result(
+        state: GameState, round_number: int, combat: CombatResult, formations: Formations,
+        dismissed_units: list[tuple[int, int]], player_index: int,
+    ) -> RoundResultEvent:
+        if combat.winner is None:
+            outcome = RoundOutcome.DRAW
+        elif combat.winner == player_index:
+            outcome = RoundOutcome.WIN
+        else:
+            outcome = RoundOutcome.LOSS
+
+        player = state.player(player_index)
+        enemy = state.player(1 - player_index)
+        resources = {resource.name: amount for resource, amount in player.resources.items()}
+        buildings = (state.player(0).building_kinds, state.player(1).building_kinds)
+        return RoundResultEvent(
+            round_number, outcome, formations, resources, buildings, player_index, combat.tick_hashes,
+            castle_damage=combat.castle_damage,
+            castle_health=player.castle_health,
+            enemy_castle_health=enemy.castle_health,
+            dismissed_units=dismissed_units,
         )

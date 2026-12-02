@@ -9,10 +9,10 @@ from PIL import Image
 from client.scenes.game_objects.board import Board
 from client.scenes.game_objects.units.unit_sprite import UnitSprite
 from shared.game.constants import BOARD_SIZE_X, COMBAT_TICK_LIMIT, COMBAT_TICKS_PER_SECOND
-from shared.game.game_state import GameState
+from shared.game.game_state import Attack, GameState
 from shared.game.units import UNIT_TYPES
 from shared.game.units.unit import Unit
-from shared.network import RoundOutcome, RoundResultEvent
+from shared.network import FormationUnit, RoundOutcome, RoundResultEvent
 from shared.utils import clamp
 
 
@@ -64,14 +64,18 @@ class CombatPlayback:
         self.castle_attackers: list[Unit] = []
 
         for index, formation in enumerate(result.formations):
-            outline = FRIENDLY_OUTLINE if index == result.player_index else ENEMY_OUTLINE
-            for entry in formation:
-                unit = UNIT_TYPES[entry.unit_type](entry.cell, self.game_state)
-                unit.apply_upgrades(entry.upgrades)
-                self.game_state.add_unit(self.game_state.player(index), unit)
-                sprite = UnitSprite(unit, outline)
-                self.unit_sprites[unit] = sprite
-                self.sprites.append(sprite)
+            self._load_formation(index, formation)
+
+    def _load_formation(self, player_index: int, formation: list[FormationUnit]):
+        player = self.game_state.player(player_index)
+        outline = FRIENDLY_OUTLINE if player_index == self.result.player_index else ENEMY_OUTLINE
+        for entry in formation:
+            unit = UNIT_TYPES[entry.unit_type](entry.cell, self.game_state)
+            unit.apply_upgrades(entry.upgrades)
+            self.game_state.add_unit(player, unit)
+            sprite = UnitSprite(unit, outline)
+            self.unit_sprites[unit] = sprite
+            self.sprites.append(sprite)
 
     def _cell_position(self, cell: tuple[int, int]) -> tuple[float, float]:
         x, y = cell
@@ -97,16 +101,22 @@ class CombatPlayback:
         if self.mismatch_tick is None and not self._running():
             self.mismatch_tick = self.ticks + 1
         self.ticks += 1
-        for attacker, target in self.game_state.tick():
+        self._record_unit_hits(self.game_state.tick())
+        self._remove_defeated_sprites()
+        if self.mismatch_tick is None and self.game_state.combat_hash() != self.result.tick_hashes[self.ticks - 1]:
+            self.mismatch_tick = self.ticks
+
+    def _record_unit_hits(self, attacks: list[Attack]):
+        for attacker, target in attacks:
             start = self._cell_position(attacker.get_board_position())
             end = self._cell_position(target.get_board_position())
             self.hits.append(Hit(self.ticks, self.unit_sprites[attacker], self.unit_sprites[target], start, end))
+
+    def _remove_defeated_sprites(self):
         for sprite in tuple(self.sprites):
             if not sprite.unit.alive:
                 sprite.position = self._cell_position(sprite.unit.get_board_position())
                 self.sprites.remove(sprite)
-        if self.mismatch_tick is None and self.game_state.combat_hash() != self.result.tick_hashes[self.ticks - 1]:
-            self.mismatch_tick = self.ticks
 
     def _finish_playback(self) -> bool:
         if self.mismatch_tick is None and self._running():
@@ -114,6 +124,9 @@ class CombatPlayback:
         self.hits.clear()
         if not self.result.castle_damage or self.mismatch_tick is not None:
             return True
+        return self._update_castle_hit_animation()
+
+    def _update_castle_hit_animation(self) -> bool:
         if self.castle_hit_started is None:
             winner = self.result.player_index if self.result.outcome is RoundOutcome.WIN else 1 - self.result.player_index
             self.castle_attackers = self.game_state.player(winner).units.copy()

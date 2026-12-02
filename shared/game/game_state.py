@@ -159,6 +159,9 @@ class GameState:
         """Pay income and upkeep, returning the tiles of any dismissed units."""
         for resource in Resource:
             player.resources[resource] += player.resource_income(resource)
+        return self._collect_gold_upkeep(player)
+
+    def _collect_gold_upkeep(self, player: PlayerState) -> list[tuple[int, int]]:
         gold = player.resources[Resource.GOLD]
         upkeep = player.gold_upkeep
         dismissed = []
@@ -306,6 +309,18 @@ class GameState:
                 return
 
     def _find_reservation_conflicts(self) -> dict[Unit, tuple[int, int]]:
+        reservations, conflicts = self._collect_move_reservations()
+        for destination, contenders in reservations.items():
+            if len(contenders) == 1:
+                continue
+            winner = self._move_winner(contenders)
+            for unit, _ in contenders:
+                if unit is not winner:
+                    conflicts[unit] = destination
+        return conflicts
+
+    def _collect_move_reservations(self) -> tuple[MoveClaims, dict[Unit, tuple[int, int]]]:
+        """Return claims on empty tiles and moves blocked by occupied tiles."""
         # Group in-progress moves by destination tile.
         reservations: MoveClaims = {}
         conflicts: dict[Unit, tuple[int, int]] = {}
@@ -319,11 +334,4 @@ class GameState:
             else:
                 reservations.setdefault(destination, []).append((unit, remaining))
 
-        for destination, contenders in reservations.items():
-            if len(contenders) == 1:
-                continue
-            winner = self._move_winner(contenders)
-            for unit, _ in contenders:
-                if unit is not winner:
-                    conflicts[unit] = destination
-        return conflicts
+        return reservations, conflicts
