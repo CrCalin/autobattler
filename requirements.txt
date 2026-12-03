@@ -1,0 +1,5 @@
+arcade==3.3.3
+msgspec==0.22.0
+pillow==11.3.0
+pyglet==2.1.19
+websockets==17.4
