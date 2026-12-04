@@ -363,8 +363,12 @@ class GameScene(scenes.Scene):
 
     def _draw_selection(self) -> None:
         if self._selected_item is not None:
-            self._battlefield.draw_placement_overlay()
-            self._shops.highlight(self._selected_item)
+            if isinstance(self._selected_item, UnitType):
+                self._battlefield.draw_placement_unit_overlay()
+                self._shops.highlight(self._selected_item)
+            elif isinstance(self._selected_item, BuildingKind):
+                self._battlefield.draw_placement_building_overlay()
+                self._shops.highlight(self._selected_item)
         elif self._selling:
             self._battlefield.draw_sell_overlay()
         elif self._selected_unit is not None:

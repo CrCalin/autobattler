@@ -45,10 +45,20 @@ class Battlefield:
 
     def _init_placement_overlays(self, board_end_y: float, board_center_x: float) -> None:
         self._board_area = LBWH(self.side_width, board_end_y, BOARD_WIDTH, BOARD_HEIGHT)
-        self._enemy_field = LBWH(board_center_x, board_end_y, BOARD_WIDTH / 2, BOARD_HEIGHT)
-        self._player_building_area = LBWH(0, board_end_y + 1, self.side_width, BUILDING_ROWS * _BUILDING_SLOT_SIZE)
+        self._player_building_area = LBWH(
+            0, board_end_y,
+            self.side_width, BUILDING_ROWS * _BUILDING_SLOT_SIZE
+        )
+        self._player_field = LBWH(
+            self._player_building_area.right, board_end_y,
+            BOARD_WIDTH / 2, BOARD_HEIGHT
+        )
+        self._enemy_field = LBWH(
+            board_center_x, board_end_y,
+            BOARD_WIDTH / 2, BOARD_HEIGHT
+        )
         self._enemy_building_area = LBWH(
-            self._enemy_field.right, board_end_y + 1,
+            self._enemy_field.right, board_end_y,
             GAME_WIDTH - self._enemy_field.right, BUILDING_ROWS * _BUILDING_SLOT_SIZE,
         )
 
@@ -104,12 +114,23 @@ class Battlefield:
     def draw_opponent_preview_overlay(self) -> None:
         self._draw_enemy_overlay(INACTIVE_AREA_TINT)
 
-    def draw_placement_overlay(self) -> None:
+    def draw_placement_unit_overlay(self) -> None:
         self._draw_enemy_overlay((255, 0, 0, 80))
+        self._draw_player_field_overlay((0, 255, 0, 80))
+
+    def draw_placement_building_overlay(self) -> None:
+        self._draw_enemy_overlay((255, 0, 0, 80))
+        self._draw_player_building_overlay((0, 255, 0, 80))
 
     def _draw_enemy_overlay(self, tint: tuple[int, int, int, int]) -> None:
         draw_rect_filled(self._enemy_field, tint)
         draw_rect_filled(self._enemy_building_area, tint)
+
+    def _draw_player_field_overlay(self, tint: tuple[int, int, int, int]) -> None:
+        draw_rect_filled(self._player_field, tint)
+
+    def _draw_player_building_overlay(self, tint: tuple[int, int, int, int]) -> None:
+        draw_rect_filled(self._player_building_area, tint)
 
     def draw_sell_overlay(self) -> None:
         draw_rect_filled(self._board_area, (255, 0, 0, 80))
