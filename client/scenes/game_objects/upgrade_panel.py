@@ -20,11 +20,13 @@ class UpgradePanel:
         self._rect = rect
         self._resource_icons = resource_icons
         self._title = Text("", rect.left + 5, rect.top - 7, font_name="Tiny5", font_size=6, anchor_y="center")
+        self._description = Text("", rect.left + 5, rect.top - 14, font_name="Tiny5", font_size=6, anchor_y="top", multiline=True, width=int(rect.width - 10))
         self._cost_amount = Text("", 0, 0, font_name="Tiny5", font_size=6, anchor_y="center")
         self._options: dict[UpgradeId, UpgradeOption] = {}
 
     def clear(self) -> None:
         self._title.text = ""
+        self._description.text = ""
         self._options.clear()
 
     def show(self, title: str, upgrades: dict[UpgradeId, Upgrade]) -> None:
@@ -37,6 +39,11 @@ class UpgradePanel:
             name = Text(upgrade.name, left + 4, bottom + 21, font_name="Tiny5", font_size=6, anchor_y="center")
             effects = Text(upgrade.effects, left + 4, bottom + 13, font_name="Tiny5", font_size=6, anchor_y="center")
             self._options[key] = UpgradeOption(upgrade, rect, name, effects)
+        
+    def show_description(self, title: str, description: str) -> None:
+        self.clear()
+        self._title.text = title
+        self._description.text = description
 
     def upgrade_at(self, point: tuple[float, float]) -> UpgradeId | None:
         for key, option in self._options.items():
@@ -47,6 +54,8 @@ class UpgradePanel:
     def draw(self, player: PlayerState, disabled_tint: tuple[int, int, int, int]) -> None:
         if self._title.text:
             self._title.draw()
+        if self._description.text:
+            self._description.draw()
         for option in self._options.values():
             draw_rect_outline(option.rect, color.WHITE)
             option.name.draw()

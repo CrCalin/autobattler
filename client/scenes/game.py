@@ -17,6 +17,7 @@ from shared.game.player_action import (
     UpgradeBuildingAction, UpgradeUnitAction,
 )
 from shared.game.player_state import PlayerState, Resource
+from shared.game.units import UNIT_TYPES
 from shared.game.units.unit import Unit, UnitType
 from shared.network import DisconnectEvent, Event, ReadyEvent, ReadyResultEvent, RoundOutcome, RoundResultEvent
 
@@ -256,6 +257,9 @@ class GameScene(scenes.Scene):
         else:
             self._reset_action_selection()
             self._selected_item = item
+            if isinstance(item, UnitType):
+                unit_class = UNIT_TYPES[item]
+                self._upgrade_panel.show_description(item.name.title(), unit_class.DESCRIPTION)
         return True
 
     def _sell_at(self, point: tuple[float, float]) -> None:

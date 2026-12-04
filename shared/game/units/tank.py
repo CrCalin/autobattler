@@ -18,6 +18,7 @@ class Tank(Unit):
     unit_type = UnitType.TANK
     COST = 15 # initial cost, in gold
     UPKEEP = 4 # per turn, in gold
+    DESCRIPTION = "Slow and sturdy. High HP and defense, hits hard but rarely."
     UPGRADES = {
         UpgradeId.TANK_START: Upgrade("Even tankier", f"+{_DEFENSE_BONUS_START} def +{_HEALTH_BONUS_START} h", {Resource.IRON: 1}),
         UpgradeId.TANK_DEFENSE_1: Upgrade("Defense path 1", f"+{_DEFENSE_BONUS_DEF_1} def", {Resource.IRON: 1}, prerequisite = UpgradeId.TANK_START),

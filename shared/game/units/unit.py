@@ -44,6 +44,7 @@ class Unit:
 
     action[2] is the number of ticks remaining for the action to complete
     """
+    DESCRIPTION: ClassVar[str] = ""
     COST: ClassVar[int]
     UPKEEP: ClassVar[int]
     UPGRADES: ClassVar[dict[UpgradeId, Upgrade]] = {}

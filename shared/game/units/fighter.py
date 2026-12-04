@@ -14,6 +14,7 @@ class Fighter(Unit):
     unit_type = UnitType.FIGHTER
     COST = 10 # initial cost, in gold
     UPKEEP = 2 # per turn, in gold
+    DESCRIPTION = "Basic footsoldier, decent at everything."
     UPGRADES = {
         UpgradeId.FIGHTER_DAMAGE: Upgrade("Power Strike", f"+{_DAMAGE_BONUS_POWER_STRIKE} dmg", {Resource.WOOD: 2}),
         UpgradeId.FIGHTER_DEFENSE_MELT: Upgrade("Defense Melter", f"+{_DAMAGE_BONUS_DEFENSE_MELTER} dmg a_sp/2", {Resource.WOOD: 2}),
