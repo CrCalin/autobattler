@@ -10,6 +10,7 @@ from client.scenes.game_objects.match_hud import MatchHUD, PreparationControl
 from client.scenes.game_objects.preparation import Preparation
 from client.scenes.game_objects.shops import ShopItem, Shops, UNAFFORDABLE_SHOP_TINT
 from client.scenes.game_objects.upgrade_panel import UpgradePanel
+from client.scenes.game_objects.units.tooltip import UnitTooltip
 from client.ui_helpers import tree_from_dict
 from shared.game.building import BuildingKind
 from shared.game.player_action import (
@@ -26,6 +27,7 @@ class GameScene(scenes.Scene):
     def _init_game(self) -> None:
         self._selected_item: ShopItem | None = None
         self._selected_unit: Unit | None = None
+        self._unit_tooltip = UnitTooltip()
         self._selling = False
         self._preparation = Preparation()
         self._round_number = 1
@@ -377,6 +379,7 @@ class GameScene(scenes.Scene):
             self._battlefield.draw_sell_overlay()
         elif self._selected_unit is not None:
             self._battlefield.highlight_unit(self._selected_unit)
+            self._unit_tooltip.draw(self._selected_unit)
 
     def _draw_preparation_controls(self, player: PlayerState) -> None:
         editing = not self._ready_pending and not player.ready

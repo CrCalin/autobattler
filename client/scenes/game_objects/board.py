@@ -26,6 +26,7 @@ class Board(Sprite):
 
     @staticmethod
     def cell_to_pos(cell_x: int, cell_y: int) -> tuple[float, float]:
+        """Returns position in game pixels of a given cell."""
         return (
             _BOARD_START_X + (cell_x + 0.5) * BOARD_CELLS_SIZE_X,
             _BOARD_START_Y + (cell_y + 0.5) * BOARD_CELLS_SIZE_Y,

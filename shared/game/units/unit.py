@@ -6,7 +6,7 @@ from enum import IntEnum
 from nt import close
 from typing import ClassVar, TYPE_CHECKING
 
-from ..constants import BOARD_SIZE_X, BOARD_SIZE_Y
+from ..constants import BOARD_SIZE_X, BOARD_SIZE_Y, COMBAT_TICKS_PER_SECOND
 from ..upgrade import Upgrade, UpgradeId
 
 if TYPE_CHECKING:
@@ -267,3 +267,12 @@ class Unit:
     def _take_damage(self, damage: int) -> None:
         damage = max(damage - self._defense, 1)
         self._health -= damage
+
+    def stat_lines(self) -> list[str]:
+        return [
+            f"HP {self._health}/{self._max_health}",
+            f"DMG {self._damage}  DEF {self._defense}",
+            f"Range {self._range:g}",
+            f"Atk every {self._attack_speed / COMBAT_TICKS_PER_SECOND:g}s",
+            f"Move every {self._move_speed / COMBAT_TICKS_PER_SECOND:g}s",
+        ]
