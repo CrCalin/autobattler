@@ -63,7 +63,7 @@ class GameScene(scenes.Scene):
             case PlaceUnitAction(unit_type=unit_type):
                 return f"placed {unit_type.name.lower()}"
             case SellUnitAction():
-                return "sold fighter"
+                return f"sold unit"
             case UpgradeUnitAction(upgrade=upgrade):
                 return f"upgraded {upgrade.value.replace('_', ' ')}"
             case PlaceBuildingAction(kind=kind):

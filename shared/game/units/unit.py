@@ -50,9 +50,15 @@ class Unit:
     _target: Unit | None = None
 
     _move_speed: int
+    """
+    in ticks needed to move one square
+    """
     _range: float
 
     _attack_speed: int
+    """
+    in ticks needed to attack
+    """
     _damage: int
 
     _max_health: int

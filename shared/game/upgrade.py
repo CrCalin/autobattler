@@ -6,6 +6,8 @@ from .player_state import Resource
 
 class UpgradeId(Enum):
     FIGHTER_DAMAGE = "fighter_damage"
+    FIGHTER_DEFENSE_MELT = "defense_melt"
+    TANK_DEFENSE = "tank_defense"
 
 
 @dataclass(frozen=True)
