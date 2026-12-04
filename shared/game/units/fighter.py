@@ -7,8 +7,8 @@ from .unit import Unit, UnitType
 if TYPE_CHECKING:
     from ..game_state import GameState
 
-_DAMAGE_BONUS_POWER_STRIKE = 2
-_DAMAGE_BONUS_DEFENSE_MELTER = 5
+_DAMAGE_BONUS_POWER_STRIKE = 5
+_DAMAGE_BONUS_DEFENSE_MELTER = 10
 
 class Fighter(Unit):
     unit_type = UnitType.FIGHTER
@@ -16,7 +16,9 @@ class Fighter(Unit):
     UPKEEP = 2 # per turn, in gold
     UPGRADES = {
         UpgradeId.FIGHTER_DAMAGE: Upgrade("Power Strike", f"+{_DAMAGE_BONUS_POWER_STRIKE} dmg", {Resource.WOOD: 2}),
-        UpgradeId.FIGHTER_DEFENSE_MELT: Upgrade("Defense Melter", f"+{_DAMAGE_BONUS_DEFENSE_MELTER} dmg Halves atk spd", {Resource.WOOD: 2}),
+        UpgradeId.FIGHTER_DEFENSE_MELT: Upgrade("Defense Melter", f"+{_DAMAGE_BONUS_DEFENSE_MELTER} dmg a_sp/2", {Resource.WOOD: 2}),
+        UpgradeId.FIGHTER_DAMAGE_2: Upgrade("Power Strike 2", f"+{_DAMAGE_BONUS_POWER_STRIKE} dmg", {Resource.WOOD: 2}, prerequisite = UpgradeId.FIGHTER_DAMAGE),
+        UpgradeId.FIGHTER_DEFENSE_MELT_2: Upgrade("Defense Melter 2", f"+{2 * _DAMAGE_BONUS_DEFENSE_MELTER} dmg a_sp/2", {Resource.WOOD: 2}, prerequisite = UpgradeId.FIGHTER_DEFENSE_MELT),
     }
 
     def __init__(self, position: tuple[int, int], game_state: GameState) -> None:
@@ -36,6 +38,11 @@ class Fighter(Unit):
                 self._damage += _DAMAGE_BONUS_POWER_STRIKE
             case UpgradeId.FIGHTER_DEFENSE_MELT:
                 self._damage += _DAMAGE_BONUS_DEFENSE_MELTER
+                self._attack_speed *= 2
+            case UpgradeId.FIGHTER_DAMAGE_2:
+                self._damage += _DAMAGE_BONUS_POWER_STRIKE
+            case UpgradeId.FIGHTER_DEFENSE_MELT_2:
+                self._damage += 2* _DAMAGE_BONUS_DEFENSE_MELTER
                 self._attack_speed *= 2
             case _:
                 super()._apply_upgrade_effect(upgrade)
