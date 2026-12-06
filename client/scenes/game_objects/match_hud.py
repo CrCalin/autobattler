@@ -4,7 +4,7 @@ from enum import Enum, auto
 from arcade import LBWH, Sprite, SpriteList, Text, Texture, color, draw_rect_filled, draw_rect_outline, draw_texture_rect
 from arcade.types import Rect
 
-from client.constants import ENEMY_OUTLINE, FRIENDLY_OUTLINE, GAME_HEIGHT, GAME_WIDTH
+from client.constants import ENEMY_OUTLINE, FRIENDLY_OUTLINE, GAME_HEIGHT, GAME_WIDTH, GOLD_COLOR
 from shared.game.constants import CASTLE_MAX_HEALTH
 from shared.game.player_state import PlayerState, Resource
 from shared.utils import clamp
@@ -65,10 +65,9 @@ class MatchHUD:
         )
 
     def _init_resource_balances(self, resource_left: float) -> None:
-        gold_color = (255, 220, 140)
         balance_left = resource_left + 5
-        self._net_income_label = Text(
-            "", balance_left, 31, color=gold_color, font_size=6, font_name="Tiny5", anchor_y="center",
+        self._net_gold_income_label = Text(
+            "", balance_left, 31, color=GOLD_COLOR, font_size=6, font_name="Tiny5", anchor_y="center",
         )
         # Each balance has an icon rectangle and an amount label.
         self._resource_balances: dict[Resource, tuple[Rect, Text]] = {}
@@ -79,7 +78,7 @@ class MatchHUD:
             Resource.GEMS: LBWH(42, 11, 6, 6),
         }.items():
             label = Text(
-                "", icon.right + 2, icon.center_y, color=gold_color if resource is Resource.GOLD else color.WHITE,
+                "", icon.right + 2, icon.center_y, color=GOLD_COLOR if resource is Resource.GOLD else color.WHITE,
                 font_size=6, font_name="Tiny5", anchor_y="center",
             )
             self._resource_balances[resource] = (icon, label)
@@ -129,14 +128,15 @@ class MatchHUD:
     def draw_resource_balances(self, player: PlayerState) -> None:
         for resource, (icon, label) in self._resource_balances.items():
             amount = player.resources[resource]
+            income = player.resource_income(resource)
             if resource is Resource.GEMS and amount == 0:
                 continue
             draw_texture_rect(self._resource_icons[resource], icon, pixelated=True)
-            label.text = f"${amount}" if resource is Resource.GOLD else str(amount)
+            label.text = f"${amount}" if resource is Resource.GOLD else f"{amount} + {income}/rnd"
             label.draw()
         net_income = player.resource_income(Resource.GOLD) - player.gold_upkeep
-        self._net_income_label.text = f"{net_income:+d}/round"
-        self._net_income_label.draw()
+        self._net_gold_income_label.text = f"+${net_income}/rnd"
+        self._net_gold_income_label.draw()
 
     def draw_controls(self, *, can_undo: bool, can_sell: bool, selling: bool, online: bool) -> None:
         self._undo_label.color = color.WHITE if can_undo else color.GRAY

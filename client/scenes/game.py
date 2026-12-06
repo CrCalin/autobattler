@@ -396,10 +396,9 @@ class GameScene(scenes.Scene):
 
         # Board, buildings, shops and resources
         self._background.draw(pixelated=True)
-        self._shops.dim_unavailable_units(self._preparation.state)
         self._draw_castle_health()
         self._draw_buildings()
-        self._shops.draw_building_shop(player)
+        self._shops.draw(self._preparation.state)
         self._hud.draw_resource_balances(player)
 
         # Units and the current selection
@@ -409,7 +408,6 @@ class GameScene(scenes.Scene):
         self._draw_selection()
 
         # Bottom panel
-        self._shops.draw_unit_prices()
         self._upgrade_panel.draw(player, UNAFFORDABLE_SHOP_TINT)
         self._draw_preparation_controls(player)
         if self._playback is not None and not self._match_finished:

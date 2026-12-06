@@ -1,98 +1,94 @@
+from collections.abc import Iterator
+
 from arcade import LBWH, Sprite, SpriteList, Text, Texture, color, draw_rect_filled, draw_rect_outline, draw_texture_rect
 from arcade.types import Rect
 
-from client.constants import GAME_HEIGHT, GAME_WIDTH
+from client.constants import GAME_WIDTH, GOLD_COLOR
 from shared.game.building import BUILDING_TYPES, BuildingKind
 from shared.game.game_state import GameState
 from shared.game.player_action import ActionRejection
-from shared.game.player_state import PlayerState, Resource
+from shared.game.player_state import Resource
 from shared.game.units import UNIT_TYPES
 from shared.game.units.unit import UnitType
 
 UNAFFORDABLE_SHOP_TINT = (32, 32, 32, 150)
+_SLOT_SIZE = 18
+
 type ShopItem = UnitType | BuildingKind
+# One line of a price: the resource iconand the text next to it
+type PriceLine = tuple[Resource, str]
 
 
 class Shops:
+    """The unit shop (bottom middle) and the building shop (bottom left)."""
+
     def __init__(self, background: SpriteList[Sprite], resource_icons: dict[Resource, Texture]) -> None:
         self._resource_icons = resource_icons
+        # One text reused for every price
+        self._price_text = Text("", 0, 0, font_size=6, font_name="Tiny5", anchor_y="center")
+
         self.buy_menu = self._init_unit_shop()
-        self.upgrade_area = LBWH(self.buy_menu.center_x, 0, self.buy_menu.width / 2, self.buy_menu.height)
+        building_panel = self._init_building_shop()
         background.append(self.buy_menu)
-        background.append(self._init_building_shop())
+        background.append(building_panel)
+
+        # Where the upgrades are shown
+        self.upgrade_area = LBWH(self.buy_menu.center_x, 0, self.buy_menu.width / 2, self.buy_menu.height)
 
     def _init_unit_shop(self) -> Sprite:
-        buy_menu_sprite = Sprite(
-            "client/assets/buy_menu.png",
-            scale=1,
-            center_x=GAME_WIDTH / 2,
-            center_y=GAME_HEIGHT / 2,
-        )
-        buy_menu_sprite.center_y -= (GAME_HEIGHT - buy_menu_sprite.height) / 2 # Align it to the bottom of the screen
-        shop_left = buy_menu_sprite.center_x - buy_menu_sprite.width / 2
-        self._shop_slots = {
-            UnitType.FIGHTER: LBWH(shop_left + 5, 25, 18, 18),
-            UnitType.TANK: LBWH(shop_left + 5, 5, 18, 18),
-            UnitType.MAGE: LBWH(shop_left + 64, 25, 18, 18),
-            UnitType.RANGER: LBWH(shop_left + 64, 5, 18, 18),
+        panel = self._bottom_panel("client/assets/buy_menu.png")
+        panel.center_x = GAME_WIDTH / 2
+        left = panel.left
+        self._unit_slots: dict[UnitType, Rect] = {
+            UnitType.FIGHTER: LBWH(left + 5, 25, _SLOT_SIZE, _SLOT_SIZE),
+            UnitType.TANK: LBWH(left + 5, 5, _SLOT_SIZE, _SLOT_SIZE),
+            UnitType.MAGE: LBWH(left + 64, 25, _SLOT_SIZE, _SLOT_SIZE),
+            UnitType.RANGER: LBWH(left + 64, 5, _SLOT_SIZE, _SLOT_SIZE),
         }
-        self._init_unit_prices()
-        return buy_menu_sprite
-
-    def _init_unit_prices(self) -> None:
-        self._unit_shop_text = list[Text]()
-        for unit_type, slot in self._shop_slots.items():
-            unit_class = UNIT_TYPES.get(unit_type)
-            if unit_class is None:
-                continue
-            text = Text(
-                f"Cost: ${unit_class.COST}\nUpkeep: ${unit_class.UPKEEP}",
-                x=slot.left + 20, # yes these are hardcoded, no i dont care
-                y=slot.top - 1,
-                font_size=6,
-                font_name="Tiny5",
-                anchor_x="left",
-                anchor_y="top",
-                multiline=True,
-                width=40
-            )
-            text.label.set_style("margin_bottom", -1)
-            self._unit_shop_text.append(text)
+        return panel
 
     def _init_building_shop(self) -> Sprite:
-        buildings_panel = Sprite(
-            "client/assets/buildings_panel.png",
-            scale=1,
-            center_x=0,
-            center_y=GAME_HEIGHT / 2,
-        )
-        buildings_panel.center_x += buildings_panel.width / 2
-        buildings_panel.center_y -= (GAME_HEIGHT - self.buy_menu.height) / 2 # Align it to the bottom of the screen
-        self._building_shop_slots = {
-            BuildingKind.BANK: LBWH(5, 25, 18, 18),
-            BuildingKind.MILL: LBWH(5, 5, 18, 18),
-            BuildingKind.MINE: LBWH(42, 25, 18, 18),
+        panel = self._bottom_panel("client/assets/buildings_panel.png")
+        panel.left = 0
+        left = panel.left
+        self._building_slots: dict[BuildingKind, Rect] = {
+            BuildingKind.BANK: LBWH(left + 5, 25, _SLOT_SIZE, _SLOT_SIZE),
+            BuildingKind.MILL: LBWH(left + 5, 5, _SLOT_SIZE, _SLOT_SIZE),
+            BuildingKind.MINE: LBWH(left + 42, 25, _SLOT_SIZE, _SLOT_SIZE),
         }
-        self._building_price = Text("", 0, 0, font_size=6, font_name="Tiny5", anchor_y="center")
-        return buildings_panel
+        return panel
+
+    @staticmethod
+    def _bottom_panel(texture_path: str) -> Sprite:
+        panel = Sprite(texture_path, scale=1)
+        panel.bottom = 0  # aligned to the bottom of the screen
+        return panel
+
+    def _slots(self) -> Iterator[tuple[ShopItem, Rect]]:
+        """Every shop slot, buildings first, then units."""
+        yield from self._building_slots.items()
+        yield from self._unit_slots.items()
+
+    def _slot_of(self, item: ShopItem) -> Rect:
+        if isinstance(item, BuildingKind):
+            return self._building_slots[item]
+        return self._unit_slots[item]
 
     def item_at(self, point: tuple[float, float]) -> ShopItem | None:
-        for kind, slot in self._building_shop_slots.items():
+        for item, slot in self._slots():
             if slot.point_in_rect(point):
-                return kind
-        for unit_type, slot in self._shop_slots.items():
-            if slot.point_in_rect(point):
-                return unit_type
+                return item
         return None
 
     @staticmethod
     def rejection_for(item: ShopItem, state: GameState) -> ActionRejection | None:
+        """Why the player can't buy this item right now, or None if they can."""
         player = state.player(0)
         if isinstance(item, BuildingKind):
-            building_type = BUILDING_TYPES.get(item)
-            if building_type is None:
+            building_class = BUILDING_TYPES.get(item)
+            if building_class is None:
                 return ActionRejection.UNAVAILABLE
-            if not player.can_afford(building_type.COST):
+            if not player.can_afford(building_class.COST):
                 return ActionRejection.NOT_ENOUGH_RESOURCES
         else:
             unit_class = UNIT_TYPES.get(item)
@@ -102,33 +98,41 @@ class Shops:
                 return ActionRejection.NOT_ENOUGH_GOLD
         return None
 
-    def dim_unavailable_units(self, state: GameState) -> None:
-        for unit_type, slot in self._shop_slots.items():
-            if self.rejection_for(unit_type, state) is not None:
+    @staticmethod
+    def _price_lines(item: ShopItem) -> list[PriceLine]:
+        """What to show next to the slot. Empty for items that aren't in the game yet."""
+        if isinstance(item, BuildingKind):
+            building_class = BUILDING_TYPES.get(item)
+            if building_class is None:
+                return []
+            return [(resource, f"{amount}") for resource, amount in building_class.COST.items()]
+
+        unit_class = UNIT_TYPES.get(item)
+        if unit_class is None:
+            return []
+        return [
+            (Resource.GOLD, f"${unit_class.COST}"),
+            (Resource.GOLD, f"${unit_class.UPKEEP}/rnd"),
+        ]
+
+    def draw(self, state: GameState) -> None:
+        """Draw every slot's price, and dim the ones the player can't buy."""
+        for item, slot in self._slots():
+            if self.rejection_for(item, state) is not None:
                 draw_rect_filled(slot, UNAFFORDABLE_SHOP_TINT)
+            self._draw_prices(slot, self._price_lines(item))
 
     def highlight(self, item: ShopItem) -> None:
-        slot = self._building_shop_slots[item] if isinstance(item, BuildingKind) else self._shop_slots[item]
-        draw_rect_outline(slot, color.WHITE)
+        draw_rect_outline(self._slot_of(item), color.WHITE)
 
-    def draw_unit_prices(self) -> None:
-        for text in self._unit_shop_text:
-            text.draw()
-
-    def draw_building_shop(self, player: PlayerState) -> None:
-        for kind, slot in self._building_shop_slots.items():
-            building_type = BUILDING_TYPES.get(kind)
-            if building_type is None or not player.can_afford(building_type.COST):
-                draw_rect_filled(slot, UNAFFORDABLE_SHOP_TINT)
-            if building_type is not None:
-                self._draw_building_prices(slot, building_type.COST)
-
-    def _draw_building_prices(self, slot: Rect, cost: dict[Resource, int]) -> None:
-        price_bottom = slot.center_y - 3 + (len(cost) - 1) * 4
-        for index, (resource, amount) in enumerate(cost.items()):
+    def _draw_prices(self, slot: Rect, lines: list[PriceLine]) -> None:
+        """Draw one "icon amount" line per entry to the right of the slot, centred on it vertically."""
+        price_bottom = slot.center_y - 3 + (len(lines) - 1) * 4
+        for index, (resource, text) in enumerate(lines):
             icon = LBWH(slot.right + 2, price_bottom - index * 8, 6, 6)
             draw_texture_rect(self._resource_icons[resource], icon, pixelated=True)
-            self._building_price.x = icon.right + 2
-            self._building_price.y = icon.center_y
-            self._building_price.text = f"{amount}"
-            self._building_price.draw()
+            self._price_text.color = GOLD_COLOR if resource is Resource.GOLD else color.WHITE
+            self._price_text.x = icon.right + 2
+            self._price_text.y = icon.center_y
+            self._price_text.text = text
+            self._price_text.draw()
