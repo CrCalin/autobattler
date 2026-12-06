@@ -22,19 +22,28 @@ from shared.game.units import UNIT_TYPES
 from shared.game.units.unit import Unit, UnitType
 from shared.network import DisconnectEvent, Event, ReadyEvent, ReadyResultEvent, RoundOutcome, RoundResultEvent
 
+type Point = tuple[float, float]
+
+def _readable(name: str) -> str:
+    return name.replace("_", " ")
+
 
 class GameScene(scenes.Scene):
+    # Setup
+
     def _init_game(self) -> None:
-        self._selected_item: ShopItem | None = None
-        self._selected_unit: Unit | None = None
-        self._unit_tooltip = UnitTooltip()
-        self._selling = False
         self._preparation = Preparation()
         self._round_number = 1
         self._playback: CombatPlayback | None = None
         self._ready_pending = False
         self._match_finished = False
 
+        self._selected_item: ShopItem | None = None
+        self._selected_unit: Unit | None = None
+        self._selected_building_slot: int | None = None
+        self._selling = False
+
+        # Game objects
         self._background = SpriteList[Sprite]()
         self._battlefield = Battlefield(self._background)
         resource_icons = {
@@ -46,12 +55,12 @@ class GameScene(scenes.Scene):
         self._shops = Shops(self._background, resource_icons)
         self._upgrade_panel = UpgradePanel(self._shops.upgrade_area, resource_icons)
         self._hud = MatchHUD(self._background, self._shops.buy_menu, self._battlefield.side_width, resource_icons)
+        self._unit_tooltip = UnitTooltip()
 
-    def _refresh_sprites(self) -> None:
-        state = self._preparation.state
-        self._battlefield.refresh_units(state.player(0).units, state.player(1).units)
+    # Recording actions
 
     def _record_action(self, action: PreparationAction) -> bool:
+        """Apply the action locally. Returns False (and shows why) if it was rejected."""
         reason = self._preparation.record(action)
         if reason is not None:
             self._show_action_rejection(reason)
@@ -60,37 +69,191 @@ class GameScene(scenes.Scene):
         self._refresh_sprites()
         return True
 
+    def _show_action_rejection(self, reason: ActionRejection) -> None:
+        self._reset_action_selection()
+        self._hud.set_status(reason.value)
+
+    def _refresh_sprites(self) -> None:
+        state = self._preparation.state
+        self._battlefield.refresh_units(state.player(0).units, state.player(1).units)
+
     @staticmethod
     def _describe_action(action: PreparationAction) -> str:
         match action:
             case PlaceUnitAction(unit_type=unit_type):
                 return f"placed {unit_type.name.lower()}"
             case SellUnitAction():
-                return f"sold unit"
+                return "sold unit"
             case UpgradeUnitAction(upgrade=upgrade):
-                return f"upgraded {upgrade.value.replace('_', ' ')}"
+                return f"upgraded {_readable(upgrade.value)}"
             case PlaceBuildingAction(kind=kind):
-                return f"placed {kind.value.replace('_', ' ') if kind is not None else 'building'}"
+                return f"placed {_readable(kind.value)}"
             case SellBuildingAction():
                 return "sold building"
-            case UpgradeBuildingAction(kind=kind):
-                return f"upgraded {kind.value.replace('_', ' ') if kind is not None else 'building'}"
+            case UpgradeBuildingAction(upgrade=upgrade):
+                return f"upgraded {_readable(upgrade.value)}"
+            case _:
+                raise ValueError(f"Unknown action type: {action}")
+
+    # Selection
 
     def _reset_action_selection(self, *, clear_status: bool = False) -> None:
         self._selected_item = None
         self._selected_unit = None
-        self._upgrade_panel.clear()
+        self._selected_building_slot = None
         self._selling = False
+        self._upgrade_panel.clear()
         if clear_status:
             self._hud.set_status("")
 
-    def _show_action_rejection(self, reason: ActionRejection) -> None:
-        self._reset_action_selection()
-        self._hud.set_status(reason.value)
-
     def _select_unit(self, unit: Unit) -> None:
+        self._selected_building_slot = None
         self._selected_unit = unit
         self._upgrade_panel.show(f"{unit.unit_type.name.title()} Lv. {unit.level}", unit.available_upgrades())
+
+    def _select_building(self, slot: int) -> None:
+        self._selected_unit = None
+        self._selected_building_slot = slot
+        building = self._preparation.player.buildings[slot]
+        self._upgrade_panel.show(f"{building.KIND.name.title()} Lv. {building.level}", building.available_upgrades())
+
+    # Mouse input
+
+    def on_mouse_press(self, x: int, y: int, button: int, modifiers: int) -> None:
+        if self._match_finished or self._ready_pending or self._preparation.player.ready:
+            return
+        if button == MOUSE_BUTTON_RIGHT:
+            self._reset_action_selection()
+            return
+        if button != MOUSE_BUTTON_LEFT:
+            return
+
+        world_x, world_y, _ = self._camera.unproject((x, y))
+        point = (world_x, world_y)
+
+        if self._try_press_control(point) or self._try_select_shop_item(point):
+            return
+        if self._selling:
+            self._sell_at(point)
+            return
+        if self._try_upgrade_at(point) or self._try_place_building_at(point):
+            return
+
+        slot = self._battlefield.friendly_building_slot_at(point)
+        if slot is not None:
+            self._handle_building_slot_click(slot)
+        else:
+            self._handle_unit_tile_click(self._battlefield.friendly_cell_at(point))
+
+    def _try_press_control(self, point: Point) -> bool:
+        """The Ready, Undo and Sell buttons."""
+        control = self._hud.control_at(point, online=self._game.username is not None)
+        match control:
+            case PreparationControl.READY:
+                self._submit_ready()
+            case PreparationControl.UNDO:
+                if self._preparation.undo():
+                    self._refresh_sprites()
+                    self._reset_action_selection(clear_status=True)
+            case PreparationControl.SELL:
+                player = self._preparation.player
+                if player.units or player.buildings:
+                    selling = not self._selling
+                    self._reset_action_selection()
+                    self._selling = selling
+        return control is not None
+
+    def _try_select_shop_item(self, point: Point) -> bool:
+        item = self._shops.item_at(point)
+        if item is None:
+            return False
+
+        reason = self._shops.rejection_for(item, self._preparation.state)
+        if reason is not None:
+            self._show_action_rejection(reason)
+            return True
+
+        self._reset_action_selection()
+        self._selected_item = item
+        if isinstance(item, UnitType):
+            self._upgrade_panel.show_description(item.name.title(), UNIT_TYPES[item].DESCRIPTION)
+        return True
+
+    def _sell_at(self, point: Point) -> None:
+        slot = self._battlefield.friendly_building_slot_at(point)
+        cell = self._battlefield.friendly_cell_at(point)
+        if slot is not None:
+            action = SellBuildingAction(slot)
+        elif cell is not None:
+            action = SellUnitAction(cell)
+        else:
+            self._show_action_rejection(ActionRejection.OUTSIDE_TERRITORY)
+            return
+
+        if self._record_action(action):
+            self._reset_action_selection()
+
+    def _try_upgrade_at(self, point: Point) -> bool:
+        return self._try_upgrade_unit_at(point) or self._try_upgrade_building_at(point)
+
+    def _try_upgrade_unit_at(self, point: Point) -> bool:
+        unit = self._selected_unit
+        if unit is None:
+            return False
+        upgrade_id = self._upgrade_panel.upgrade_at(point)
+        if upgrade_id is None:
+            return False
+
+        upgrade = unit.available_upgrades()[upgrade_id]
+        if self._preparation.player.can_afford(upgrade.cost):
+            if self._record_action(UpgradeUnitAction(unit.get_board_position(), upgrade_id)):
+                self._select_unit(unit)  # refresh the panel with the next upgrades
+        return True
+
+    def _try_upgrade_building_at(self, point: Point) -> bool:
+        slot = self._selected_building_slot
+        if slot is None:
+            return False
+        upgrade_id = self._upgrade_panel.upgrade_at(point)
+        if upgrade_id is None:
+            return False
+
+        upgrade = self._preparation.player.buildings[slot].available_upgrades()[upgrade_id]
+        if self._preparation.player.can_afford(upgrade.cost):
+            if self._record_action(UpgradeBuildingAction(slot, upgrade_id)):
+                self._select_building(slot)  # refresh the panel with the next upgrades
+        return True
+
+    def _try_place_building_at(self, point: Point) -> bool:
+        kind = self._selected_item
+        if not isinstance(kind, BuildingKind):
+            return False
+
+        slot = self._battlefield.friendly_building_slot_at(point)
+        if slot is None or self._record_action(PlaceBuildingAction(slot, kind)):
+            self._reset_action_selection()
+        return True
+
+    def _handle_building_slot_click(self, slot: int) -> None:
+        if self._selected_item is None and slot in self._preparation.player.buildings:
+            self._select_building(slot)
+        else:
+            self._reset_action_selection()
+
+    def _handle_unit_tile_click(self, cell: tuple[int, int] | None) -> None:
+        if cell is None:
+            self._reset_action_selection()
+        elif isinstance(self._selected_item, UnitType):
+            if self._record_action(PlaceUnitAction(cell, self._selected_item)):
+                self._reset_action_selection()
+        elif self._selected_item is None:
+            unit = self._preparation.state.board.unit_at(cell)
+            if unit is None:
+                self._reset_action_selection()
+            else:
+                self._select_unit(unit)
+
+    # Round flow: Ready -> server result -> combat playback -> next round
 
     def _submit_ready(self) -> None:
         conn = self._game.conn
@@ -114,46 +277,58 @@ class GameScene(scenes.Scene):
             self._game.attempt_reconnection()
             return
         for event in conn.poll():
-            self._handle_round_event(event)
+            self._handle_network_event(event)
         self._advance_playback(delta_time)
 
-    def _handle_round_event(self, event: Event) -> None:
+    def _handle_network_event(self, event: Event) -> None:
         if isinstance(event, (ReadyResultEvent, RoundResultEvent)) and event.round_number != self._round_number:
             raise RuntimeError(f"Received result for round {event.round_number}, expected {self._round_number}")
-        if isinstance(event, ReadyResultEvent):
-            self._handle_ready_result(event)
-        elif isinstance(event, RoundResultEvent):
-            if not self._ready_pending and not self._preparation.player.ready:
-                raise RuntimeError("Received a round result before submitting Ready")
-            if self._playback is not None:
-                raise RuntimeError(f"Received a second result for round {event.round_number}")
-            self._playback = CombatPlayback(event)
-            self._hud.set_ready_label("Combat")
-        else:
-            self._game.default_network_event_handler(event)
+
+        match event:
+            case ReadyResultEvent():
+                self._handle_ready_result(event)
+            case RoundResultEvent():
+                self._handle_round_result(event)
+            case _:
+                self._game.default_network_event_handler(event)
 
     def _handle_ready_result(self, event: ReadyResultEvent) -> None:
+        """The server accepted our actions, or rejected one of them."""
         if not self._ready_pending:
             raise RuntimeError("Received a Ready result without a pending submission")
         self._ready_pending = False
+
         index = event.invalid_action_index
         if index is None:
             self._preparation.player.ready = True
             self._hud.set_ready_label("Ready!")
             return
+
         if event.reason is None:
             raise RuntimeError(f"Server rejected action {index} without a reason")
         if not 0 <= index < len(self._preparation.actions):
             raise RuntimeError(f"Server rejected action {index}, which was not submitted")
+
+        # Keep every action before the rejected one, so the player can try again.
         action = self._describe_action(self._preparation.actions[index])
         self._preparation.restore_action_prefix(index)
         self._refresh_sprites()
         self._hud.set_ready_label("Ready")
         self._hud.set_status(f"{action}: {event.reason.value}")
 
+    def _handle_round_result(self, event: RoundResultEvent) -> None:
+        """Both players are ready and the server has simulated combat: start the playback."""
+        if not self._ready_pending and not self._preparation.player.ready:
+            raise RuntimeError("Received a round result before submitting Ready")
+        if self._playback is not None:
+            raise RuntimeError(f"Received a second result for round {event.round_number}")
+        self._playback = CombatPlayback(event)
+        self._hud.set_ready_label("Combat")
+
     def _advance_playback(self, delta_time: float) -> None:
         if self._playback is None:
             return
+
         finished = self._playback.update(delta_time)
         mismatch_tick = self._playback.mismatch_tick
         if not finished:
@@ -181,16 +356,16 @@ class GameScene(scenes.Scene):
         self._hud.set_ready_label("Ready")
 
     def _show_round_summary(self, result: RoundResultEvent, mismatch_tick: int | None) -> None:
-        summary = f"Round {result.round_number}: {result.outcome.value.capitalize()}"
+        lines = [f"Round {result.round_number}: {result.outcome.value.capitalize()}"]
         if result.castle_damage:
             castle = "Enemy castle" if result.outcome is RoundOutcome.WIN else "Your castle"
-            summary += f"\n{castle}: -{result.castle_damage} HP"
+            lines.append(f"{castle}: -{result.castle_damage} HP")
         dismissed = result.dismissed_units[result.player_index]
         if dismissed:
-            summary += f"\nUpkeep: {len(dismissed)} dismissed"
+            lines.append(f"Upkeep: {len(dismissed)} dismissed")
         if mismatch_tick is not None:
-            summary += f"\nDesync at tick {mismatch_tick}"
-        self._hud.set_status(summary)
+            lines.append(f"Desync at tick {mismatch_tick}")
+        self._hud.set_status("\n".join(lines))
 
     def _show_match_result(self, outcome: RoundOutcome) -> None:
         self._match_finished = True
@@ -213,106 +388,36 @@ class GameScene(scenes.Scene):
     def _on_main_menu_click(self, _: UIOnClickEvent) -> None:
         self._game.set_scene(scenes.MainMenuScene())
 
-    def on_mouse_press(self, x: int, y: int, button: int, modifiers: int) -> None:
-        if self._match_finished or self._ready_pending or self._preparation.player.ready:
-            return
-        if button == MOUSE_BUTTON_RIGHT:
-            self._reset_action_selection()
-            return
-        if button != MOUSE_BUTTON_LEFT:
-            return
+    # Drawing
 
-        world_x, world_y, _ = self._camera.unproject((x, y))
-        point = (world_x, world_y)
-        if self._handle_control_click(point) or self._select_shop_slot(point):
-            return
-        if self._selling:
-            self._sell_at(point)
-            return
-        if self._try_upgrade_at(point) or self._try_place_building_at(point):
-            return
-        self._handle_unit_tile_click(self._battlefield.friendly_cell_at(point))
+    def _draw_scene(self) -> None:
+        player = self._preparation.player
 
-    def _handle_control_click(self, point: tuple[float, float]) -> bool:
-        control = self._hud.control_at(point, online=self._game.username is not None)
-        if control is PreparationControl.READY:
-            self._submit_ready()
-        elif control is PreparationControl.UNDO:
-            if self._preparation.undo():
-                self._refresh_sprites()
-                self._reset_action_selection(clear_status=True)
-        elif control is PreparationControl.SELL:
-            player = self._preparation.player
-            if player.units or player.buildings:
-                selling = not self._selling
-                self._reset_action_selection()
-                self._selling = selling
-        return control is not None
+        # Board, buildings, shops and resources
+        self._background.draw(pixelated=True)
+        self._shops.dim_unavailable_units(self._preparation.state)
+        self._draw_castle_health()
+        self._draw_buildings()
+        self._shops.draw_building_shop(player)
+        self._hud.draw_resource_balances(player)
 
-    def _select_shop_slot(self, point: tuple[float, float]) -> bool:
-        item = self._shops.item_at(point)
-        if item is None:
-            return False
-        reason = self._shops.rejection_for(item, self._preparation.state)
-        if reason is not None:
-            self._show_action_rejection(reason)
-        else:
-            self._reset_action_selection()
-            self._selected_item = item
-            if isinstance(item, UnitType):
-                unit_class = UNIT_TYPES[item]
-                self._upgrade_panel.show_description(item.name.title(), unit_class.DESCRIPTION)
-        return True
+        # Units and the current selection
+        self._draw_units()
+        if self._playback is None:
+            self._battlefield.draw_opponent_preview_overlay()
+        self._draw_selection()
 
-    def _sell_at(self, point: tuple[float, float]) -> None:
-        index = self._battlefield.friendly_building_slot_at(point)
-        if index is not None:
-            action = SellBuildingAction(index)
-        else:
-            cell = self._battlefield.friendly_cell_at(point)
-            if cell is None:
-                self._show_action_rejection(ActionRejection.OUTSIDE_TERRITORY)
-                return
-            action = SellUnitAction(cell)
-        if self._record_action(action):
-            self._reset_action_selection()
+        # Bottom panel
+        self._shops.draw_unit_prices()
+        self._upgrade_panel.draw(player, UNAFFORDABLE_SHOP_TINT)
+        self._draw_preparation_controls(player)
+        if self._playback is not None and not self._match_finished:
+            draw_rect_filled(LBWH(0, 0, GAME_WIDTH, self._shops.buy_menu.height), INACTIVE_AREA_TINT)
 
-    def _try_upgrade_at(self, point: tuple[float, float]) -> bool:
-        selected_unit = self._selected_unit
-        if selected_unit is None:
-            return False
-        upgrade_id = self._upgrade_panel.upgrade_at(point)
-        if upgrade_id is None:
-            return False
-        upgrade = selected_unit.available_upgrades()[upgrade_id]
-        if self._preparation.player.can_afford(upgrade.cost):
-            if self._record_action(UpgradeUnitAction(selected_unit.get_board_position(), upgrade_id)):
-                self._select_unit(selected_unit)
-        return True
-
-    def _try_place_building_at(self, point: tuple[float, float]) -> bool:
-        kind = self._selected_item
-        if not isinstance(kind, BuildingKind):
-            return False
-        index = self._battlefield.friendly_building_slot_at(point)
-        if index is None or self._record_action(PlaceBuildingAction(index, kind)):
-            self._reset_action_selection()
-        return True
-
-    def _handle_unit_tile_click(self, cell: tuple[int, int] | None) -> None:
-        if cell is None:
-            self._reset_action_selection()
-            return
-        if self._selected_item is None:
-            unit = self._preparation.state.board.unit_at(cell)
-            if unit is None:
-                self._reset_action_selection()
-            else:
-                self._select_unit(unit)
-            return
-        if isinstance(self._selected_item, UnitType):
-            if self._record_action(PlaceUnitAction(cell, self._selected_item)):
-                self._reset_action_selection()
+        # Status text, and the dark overlay behind the Victory/Defeat screen
+        self._hud.draw_status()
+        if self._match_finished:
+            draw_rect_filled(LBWH(0, 0, GAME_WIDTH, GAME_HEIGHT), (0, 0, 0, 185))
 
     def _draw_castle_health(self) -> None:
         friendly_health = self._preparation.player.castle_health
@@ -340,27 +445,6 @@ class GameScene(scenes.Scene):
             enemy = result.buildings[1 - result.player_index]
         self._battlefield.draw_buildings(friendly, enemy)
 
-    def _draw_scene(self) -> None:
-        self._background.draw(pixelated=True)
-        player = self._preparation.player
-        self._shops.dim_unavailable_units(self._preparation.state)
-        self._draw_castle_health()
-        self._draw_buildings()
-        self._shops.draw_building_shop(player)
-        self._hud.draw_resource_balances(player)
-        self._draw_units()
-        if self._playback is None:
-            self._battlefield.draw_opponent_preview_overlay()
-        self._draw_selection()
-        self._shops.draw_unit_prices()
-        self._upgrade_panel.draw(player, UNAFFORDABLE_SHOP_TINT)
-        self._draw_preparation_controls(player)
-        if self._playback is not None and not self._match_finished:
-            draw_rect_filled(LBWH(0, 0, GAME_WIDTH, self._shops.buy_menu.height), INACTIVE_AREA_TINT)
-        self._hud.draw_status()
-        if self._match_finished:
-            draw_rect_filled(LBWH(0, 0, GAME_WIDTH, GAME_HEIGHT), (0, 0, 0, 185))
-
     def _draw_units(self) -> None:
         if self._playback is None:
             self._battlefield.draw_units()
@@ -371,15 +455,16 @@ class GameScene(scenes.Scene):
         if self._selected_item is not None:
             if isinstance(self._selected_item, UnitType):
                 self._battlefield.draw_placement_unit_overlay()
-                self._shops.highlight(self._selected_item)
-            elif isinstance(self._selected_item, BuildingKind):
+            else:
                 self._battlefield.draw_placement_building_overlay()
-                self._shops.highlight(self._selected_item)
+            self._shops.highlight(self._selected_item)
         elif self._selling:
             self._battlefield.draw_sell_overlay()
         elif self._selected_unit is not None:
             self._battlefield.highlight_unit(self._selected_unit)
             self._unit_tooltip.draw(self._selected_unit)
+        elif self._selected_building_slot is not None:
+            self._battlefield.highlight_building_slot(self._selected_building_slot)
 
     def _draw_preparation_controls(self, player: PlayerState) -> None:
         editing = not self._ready_pending and not player.ready

@@ -16,7 +16,7 @@ from .board_state import BoardState
 from .building import BUILDING_TYPES
 from .constants import BOARD_SIZE_X, BOARD_SIZE_Y, BUILDING_COLUMNS, BUILDING_ROWS, COMBAT_TICK_LIMIT
 from .player_action import (
-    ActionRejection, PlaceBuildingAction, PlaceUnitAction, PreparationAction, SellBuildingAction, SellUnitAction,
+    ActionRejection, PlaceBuildingAction, PlaceUnitAction, PreparationAction, SellBuildingAction, SellUnitAction, UpgradeBuildingAction,
     UpgradeUnitAction,
 )
 from .units import UNIT_TYPES
@@ -53,10 +53,13 @@ class GameState:
         return (self._player1, self._player2)[player_index]
 
     def apply_player_action(self, player_index: int, action: PreparationAction) -> ActionRejection | None:
+        player = self.player(player_index)
         if isinstance(action, PlaceBuildingAction):
-            return self._place_building(self.player(player_index), action)
+            return self._place_building(player, action)
         if isinstance(action, SellBuildingAction):
-            return self._sell_building(self.player(player_index), action.slot)
+            return self._sell_building(player, action.slot)
+        if isinstance(action, UpgradeBuildingAction):
+            return self._upgrade_building(player, action.slot, action.upgrade)
         if not isinstance(action, (PlaceUnitAction, SellUnitAction, UpgradeUnitAction)):
             return ActionRejection.UNAVAILABLE
 
@@ -66,12 +69,12 @@ class GameState:
 
         # Both clients view their own territory on the left.
         cell = (x if player_index == 0 else BOARD_SIZE_X - 1 - x, y)
-        player = self.player(player_index)
         if isinstance(action, PlaceUnitAction):
             return self._place_unit(player, cell, action.unit_type)
         unit = self._board.unit_at(cell)
         if isinstance(action, UpgradeUnitAction):
             return self._upgrade_unit(player, unit, action.upgrade)
+        # If we reach here it is sell unit
         if unit is None or not self._sell_unit(player, unit):
             return ActionRejection.NO_UNIT_TO_SELL
         return None
@@ -115,6 +118,23 @@ class GameState:
         for resource, amount in building_type.COST.items():
             player.resources[resource] -= amount
         player.buildings[action.slot] = building_type()
+        return None
+
+    def _upgrade_building(self, player: PlayerState, slot: int, upgrade_id: UpgradeId) -> ActionRejection | None:
+        if not 0 <= slot < BUILDING_COLUMNS * BUILDING_ROWS:
+            return ActionRejection.INVALID_BUILDING_SLOT
+
+        building = player.buildings.get(slot)
+        if building is None:
+            return ActionRejection.NO_BUILDING_TO_UPGRADE
+        upgrade = building.available_upgrades().get(upgrade_id)
+        if upgrade is None:
+            return ActionRejection.UPGRADE_UNAVAILABLE
+        if not player.can_afford(upgrade.cost):
+            return ActionRejection.NOT_ENOUGH_RESOURCES
+        building.apply_upgrades((upgrade_id,))
+        for resource, amount in upgrade.cost.items():
+            player.resources[resource] -= amount
         return None
 
     def _sell_building(self, player: PlayerState, slot: int) -> ActionRejection | None:

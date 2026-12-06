@@ -70,7 +70,7 @@ class Shops:
         buildings_panel.center_y -= (GAME_HEIGHT - self.buy_menu.height) / 2 # Align it to the bottom of the screen
         self._building_shop_slots = {
             BuildingKind.BANK: LBWH(5, 25, 18, 18),
-            BuildingKind.LUMBER_MILL: LBWH(5, 5, 18, 18),
+            BuildingKind.MILL: LBWH(5, 5, 18, 18),
             BuildingKind.MINE: LBWH(42, 25, 18, 18),
         }
         self._building_price = Text("", 0, 0, font_size=6, font_name="Tiny5", anchor_y="center")
@@ -130,5 +130,5 @@ class Shops:
             draw_texture_rect(self._resource_icons[resource], icon, pixelated=True)
             self._building_price.x = icon.right + 2
             self._building_price.y = icon.center_y
-            self._building_price.text = f"${amount}"
+            self._building_price.text = f"{amount}"
             self._building_price.draw()

@@ -45,7 +45,7 @@ class PlayerState:
         return {slot: building.KIND for slot, building in self.buildings.items()}
 
     def resource_income(self, resource: Resource) -> int:
-        building_income = sum(building.RESOURCE_INCOME.get(resource, 0) for building in self.buildings.values())
+        building_income = sum(building.income.get(resource, 0) for building in self.buildings.values())
         return BASE_RESOURCE_INCOME[resource] + building_income
 
     @property

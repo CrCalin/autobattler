@@ -17,6 +17,7 @@ class ActionRejection(Enum):
     INVALID_BUILDING_SLOT = "Choose one of your building slots"
     BUILDING_SLOT_OCCUPIED = "Building slot is occupied"
     NO_BUILDING_TO_SELL = "No building to sell"
+    NO_BUILDING_TO_UPGRADE = "No building to upgrade"
     NOT_ENOUGH_RESOURCES = "Not enough resources"
 
 
@@ -49,7 +50,7 @@ class SellBuildingAction(PlayerAction):
 
 class UpgradeBuildingAction(PlayerAction):
     slot: int
-    kind: BuildingKind | None = None
+    upgrade: UpgradeId
 
 
 type PreparationAction = (

@@ -14,6 +14,8 @@ backgrounds - from https://sassion.itch.io/pixel-game-dev-master-pack-the-ultima
               technically from a different pack, that used to be free, but now it's paid
 
 bank.png - screenshotted from btd6 lmao
+mine.png - edited from https://opengameart.org/content/lpc-blacksmith
+mill.png - edited from https://grab3d.com/models/tools/sawmill-small/
 
 
 Anything not mentioned i drew myself

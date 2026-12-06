@@ -26,7 +26,10 @@ class Battlefield:
         self._init_building_slots(grid_margin, grid_bottom)
         self._init_placement_overlays(board_end_y, board.center_x)
         self._add_art(background, board, grid_margin, grid_bottom)
-        self._building_textures = {BuildingKind.BANK: load_texture("client/assets/bank.png")}
+        self._building_textures = {
+            BuildingKind.BANK: load_texture("client/assets/bank.png"),
+            BuildingKind.MILL: load_texture("client/assets/mill.png"),
+            BuildingKind.MINE: load_texture("client/assets/mine.png")}
         # TODO: Show the building's actual level once building upgrades exist.
         self._building_level_label = Text("1", 0, 0, font_name="Tiny5", font_size=6, anchor_x="right", anchor_y="bottom")
 
@@ -141,3 +144,7 @@ class Battlefield:
     def highlight_unit(unit: Unit) -> None:
         x, y = Board.cell_to_pos(*unit.get_board_position())
         draw_rect_outline(XYWH(x + 2, y + 2, BOARD_CELLS_SIZE_X - 4, BOARD_CELLS_SIZE_Y - 4), color.WHITE)
+
+    def highlight_building_slot(self, slot: int) -> None:
+        rect = self._building_slots[0][slot]
+        draw_rect_outline(XYWH(rect.center_x, rect.center_y, _BUILDING_ICON_SIZE + 2, _BUILDING_ICON_SIZE + 2), color.WHITE)
