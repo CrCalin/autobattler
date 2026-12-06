@@ -12,7 +12,7 @@ from client.scenes.game_objects.shops import ShopItem, Shops, UNAFFORDABLE_SHOP_
 from client.scenes.game_objects.upgrade_panel import UpgradePanel
 from client.scenes.game_objects.units.tooltip import UnitTooltip, BuildingTooltip
 from client.ui_helpers import tree_from_dict
-from shared.game.building import BuildingKind
+from shared.game.building import BUILDING_TYPES, BuildingKind
 from shared.game.player_action import (
     ActionRejection, PlaceBuildingAction, PlaceUnitAction, PreparationAction, SellBuildingAction, SellUnitAction,
     UpgradeBuildingAction, UpgradeUnitAction,
@@ -178,6 +178,8 @@ class GameScene(scenes.Scene):
         self._selected_item = item
         if isinstance(item, UnitType):
             self._upgrade_panel.show_description(item.name.title(), UNIT_TYPES[item].DESCRIPTION)
+        if isinstance(item, BuildingKind):
+            self._upgrade_panel.show_description(item.name.title(), BUILDING_TYPES[item].DESCRIPTION)
         return True
 
     def _sell_at(self, point: Point) -> None:

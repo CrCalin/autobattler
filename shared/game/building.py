@@ -18,6 +18,7 @@ class Building:
     COST: ClassVar[dict[Resource, int]]
     BASE_RESOURCE_INCOME: ClassVar[dict[Resource, int]] = {}
     UPGRADES: ClassVar[dict[UpgradeId, Upgrade]] = {}
+    DESCRIPTION: ClassVar[str] = ""
 
     def __init__(self) -> None:
         self.upgrades: list[UpgradeId] = []
@@ -66,6 +67,7 @@ class Bank(Building):
         UpgradeId.BANK_INCOME_1: Upgrade("Vault", f"+{_BANK_INCOME_BONUS_1} gold/rnd", {Resource.WOOD: 3}),
         UpgradeId.BANK_INCOME_2: Upgrade("Treasury", f"+{_BANK_INCOME_BONUS_2} gold/rnd", {Resource.WOOD: 5}, prerequisite = UpgradeId.BANK_INCOME_1),
     }
+    DESCRIPTION = "Makes money, trough capitalism.\n+7 gold/round"
 
     def _apply_upgrade_effect(self, upgrade: UpgradeId) -> None:
         match upgrade:
@@ -88,6 +90,7 @@ class LumberMill(Building):
         UpgradeId.MILL_INCOME_1: Upgrade("Sharp Saws", f"+{_MILL_INCOME_BONUS_1} wood/rnd", {Resource.WOOD: 4, Resource.IRON: 1}),
         UpgradeId.MILL_INCOME_2: Upgrade("Automated sawmill", f"+{_MILL_INCOME_BONUS_2} wood/rnd", {Resource.WOOD: 6, Resource.IRON: 2}, prerequisite = UpgradeId.MILL_INCOME_1),
     }
+    DESCRIPTION = "Deforestation to keep the kingdom's wood reserves high.\n+2 wood/round"
 
     def _apply_upgrade_effect(self, upgrade: UpgradeId) -> None:
         match upgrade:
@@ -110,6 +113,7 @@ class Mine(Building):
         UpgradeId.MINE_INCOME_1: Upgrade("Deep Shaft", f"+{_MINE_INCOME_BONUS_1} iron/rnd", {Resource.WOOD: 4, Resource.IRON: 2}),
         UpgradeId.MINE_INCOME_2: Upgrade("Rail Carts", f"+{_MINE_INCOME_BONUS_2} gems/rnd", {Resource.WOOD: 6, Resource.IRON: 3}, prerequisite = UpgradeId.MINE_INCOME_1),
     }
+    DESCRIPTION = "Sticks and stones may break my bones, but iron...\n+2 iron/round"
 
     def _apply_upgrade_effect(self, upgrade: UpgradeId) -> None:
         match upgrade:
