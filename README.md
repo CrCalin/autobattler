@@ -13,5 +13,7 @@ The server's networking is AsyncIO, to support multiple clients without creating
 Read further in each subfolder's READMEs for more info.
 
 Requires python 3.14+
+To install arcade on windows, you're gonna need some Microsoft Visual C++ build tools. Relevant command:
+winget install --id Microsoft.VisualStudio.2022.BuildTools --exact --override "--wait --passive --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
 
 TODO: Remove all `assert`s, and replace with proper error handling.

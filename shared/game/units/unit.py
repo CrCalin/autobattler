@@ -3,7 +3,6 @@ import math
 from collections import deque
 from collections.abc import Sequence
 from enum import IntEnum
-from nt import close
 from typing import ClassVar, TYPE_CHECKING
 
 from ..constants import BOARD_SIZE_X, BOARD_SIZE_Y
