@@ -44,7 +44,7 @@ class Battlefield:
             for column in range(BUILDING_COLUMNS)
         ]
         enemy_slots = [LBWH(GAME_WIDTH - slot.right, slot.bottom, slot.width, slot.height) for slot in friendly_slots]
-        self._building_slots = [friendly_slots, enemy_slots]
+        self.building_slots = [friendly_slots, enemy_slots]
 
     def _init_placement_overlays(self, board_end_y: float, board_center_x: float) -> None:
         self._board_area = LBWH(self.side_width, board_end_y, BOARD_WIDTH, BOARD_HEIGHT)
@@ -85,7 +85,7 @@ class Battlefield:
 
     def friendly_building_slot_at(self, point: tuple[float, float]) -> int | None:
         # You'd think building slots would be implemented using the Board class, but i'm very very lazy
-        for index, slot in enumerate(self._building_slots[0]):
+        for index, slot in enumerate(self.building_slots[0]):
             if slot.point_in_rect(point):
                 return index
         return None
@@ -103,7 +103,7 @@ class Battlefield:
         self._health_bars.draw(self._enemy_unit_sprites, default_color=ENEMY_OUTLINE)
 
     def draw_buildings(self, friendly: dict[int, BuildingKind], enemy: dict[int, BuildingKind]) -> None:
-        for slots, buildings in zip(self._building_slots, (friendly, enemy)):
+        for slots, buildings in zip(self.building_slots, (friendly, enemy)):
             for index, kind in buildings.items():
                 texture = self._building_textures.get(kind)
                 if texture is not None:
@@ -146,5 +146,5 @@ class Battlefield:
         draw_rect_outline(XYWH(x + 2, y + 2, BOARD_CELLS_SIZE_X - 4, BOARD_CELLS_SIZE_Y - 4), color.WHITE)
 
     def highlight_building_slot(self, slot: int) -> None:
-        rect = self._building_slots[0][slot]
+        rect = self.building_slots[0][slot]
         draw_rect_outline(XYWH(rect.center_x, rect.center_y, _BUILDING_ICON_SIZE + 2, _BUILDING_ICON_SIZE + 2), color.WHITE)

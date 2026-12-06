@@ -48,6 +48,12 @@ class Building:
     def _add_income(self, resource: Resource, amount: int) -> None:
         self.income[resource] = self.income.get(resource, 0) + amount
 
+    def stat_lines(self) -> list[str]:
+        ret_list: list[str] = []
+        for resource, num_generated in self.income.items():
+            ret_list.append(f"{num_generated} {resource.name}/round")
+        return ret_list
+
 
 _BANK_INCOME_BONUS_1 = 6
 _BANK_INCOME_BONUS_2 = 8

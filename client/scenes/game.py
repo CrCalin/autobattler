@@ -10,7 +10,7 @@ from client.scenes.game_objects.match_hud import MatchHUD, PreparationControl
 from client.scenes.game_objects.preparation import Preparation
 from client.scenes.game_objects.shops import ShopItem, Shops, UNAFFORDABLE_SHOP_TINT
 from client.scenes.game_objects.upgrade_panel import UpgradePanel
-from client.scenes.game_objects.units.tooltip import UnitTooltip
+from client.scenes.game_objects.units.tooltip import UnitTooltip, BuildingTooltip
 from client.ui_helpers import tree_from_dict
 from shared.game.building import BuildingKind
 from shared.game.player_action import (
@@ -56,6 +56,7 @@ class GameScene(scenes.Scene):
         self._upgrade_panel = UpgradePanel(self._shops.upgrade_area, resource_icons)
         self._hud = MatchHUD(self._background, self._shops.buy_menu, self._battlefield.side_width, resource_icons)
         self._unit_tooltip = UnitTooltip()
+        self._building_tooltip = BuildingTooltip()
 
     # Recording actions
 
@@ -465,6 +466,8 @@ class GameScene(scenes.Scene):
             self._unit_tooltip.draw(self._selected_unit)
         elif self._selected_building_slot is not None:
             self._battlefield.highlight_building_slot(self._selected_building_slot)
+            building = self._preparation.player.buildings[self._selected_building_slot]
+            self._building_tooltip.draw(self._battlefield, self._selected_building_slot, building)
 
     def _draw_preparation_controls(self, player: PlayerState) -> None:
         editing = not self._ready_pending and not player.ready
