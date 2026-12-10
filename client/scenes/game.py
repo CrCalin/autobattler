@@ -1,4 +1,4 @@
-from arcade import LBWH, MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, Sprite, SpriteList, draw_rect_filled, load_texture
+from arcade import LBWH, MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, Sprite, SpriteList, draw_rect_filled, key, load_texture
 from arcade.gui import UIAnchorLayout, UIBoxLayout, UIFlatButton, UILabel, UIOnClickEvent
 from websockets import ConnectionClosed
 
@@ -23,6 +23,13 @@ from shared.game.units.unit import Unit, UnitType
 from shared.network import DisconnectEvent, Event, ReadyEvent, ReadyResultEvent, RoundOutcome, RoundResultEvent
 
 type Point = tuple[float, float]
+
+_UNIT_HOTKEYS = {
+    key.KEY_1: UnitType.FIGHTER, key.NUM_1: UnitType.FIGHTER,
+    key.KEY_2: UnitType.TANK, key.NUM_2: UnitType.TANK,
+    key.KEY_3: UnitType.MAGE, key.NUM_3: UnitType.MAGE,
+    key.KEY_4: UnitType.RANGER, key.NUM_4: UnitType.RANGER,
+}
 
 def _readable(name: str) -> str:
     return name.replace("_", " ")
@@ -118,10 +125,61 @@ class GameScene(scenes.Scene):
         building = self._preparation.player.buildings[slot]
         self._upgrade_panel.show(f"{building.KIND.name.title()} Lv. {building.level}", building.available_upgrades())
 
-    # Mouse input
+    def _select_shop_item(self, item: ShopItem) -> None:
+        reason = self._shops.rejection_for(item, self._preparation.state)
+        if reason is not None:
+            self._show_action_rejection(reason)
+            return
+
+        self._reset_action_selection()
+        self._selected_item = item
+        if isinstance(item, UnitType):
+            self._upgrade_panel.show_description(item.name.title(), UNIT_TYPES[item].DESCRIPTION)
+        if isinstance(item, BuildingKind):
+            self._upgrade_panel.show_description(item.name.title(), BUILDING_TYPES[item].DESCRIPTION)
+
+    # Undo, Sell and Ready (from the buttons or the keyboard)
+
+    def _undo(self) -> None:
+        if self._preparation.undo():
+            self._refresh_sprites()
+            self._reset_action_selection(clear_status=True)
+
+    def _toggle_selling(self) -> None:
+        player = self._preparation.player
+        if player.units or player.buildings:
+            selling = not self._selling
+            self._reset_action_selection()
+            self._selling = selling
+
+    def _is_online(self) -> bool:
+        """Offline games (the debug shortcut on the login screen) have no Ready button."""
+        return self._game.username is not None
+
+    # Input
+
+    def _can_edit(self) -> bool:
+        """The player can only change their side before they press Ready."""
+        return not (self._match_finished or self._ready_pending or self._preparation.player.ready)
+
+    def on_key_press(self, symbol: int, modifiers: int) -> None:
+        if not self._can_edit():
+            return
+
+        match symbol:
+            case key.ESCAPE:
+                self._reset_action_selection()
+            case key.Z if modifiers & key.MOD_ACCEL:  # Ctrl+Z (Cmd+Z on a Mac)
+                self._undo()
+            case key.S:
+                self._toggle_selling()
+            case key.ENTER | key.NUM_ENTER if self._is_online():
+                self._submit_ready()
+            case _ if symbol in _UNIT_HOTKEYS:
+                self._select_shop_item(_UNIT_HOTKEYS[symbol])
 
     def on_mouse_press(self, x: int, y: int, button: int, modifiers: int) -> None:
-        if self._match_finished or self._ready_pending or self._preparation.player.ready:
+        if not self._can_edit():
             return
         if button == MOUSE_BUTTON_RIGHT:
             self._reset_action_selection()
@@ -148,38 +206,21 @@ class GameScene(scenes.Scene):
 
     def _try_press_control(self, point: Point) -> bool:
         """The Ready, Undo and Sell buttons."""
-        control = self._hud.control_at(point, online=self._game.username is not None)
+        control = self._hud.control_at(point, online=self._is_online())
         match control:
             case PreparationControl.READY:
                 self._submit_ready()
             case PreparationControl.UNDO:
-                if self._preparation.undo():
-                    self._refresh_sprites()
-                    self._reset_action_selection(clear_status=True)
+                self._undo()
             case PreparationControl.SELL:
-                player = self._preparation.player
-                if player.units or player.buildings:
-                    selling = not self._selling
-                    self._reset_action_selection()
-                    self._selling = selling
+                self._toggle_selling()
         return control is not None
 
     def _try_select_shop_item(self, point: Point) -> bool:
         item = self._shops.item_at(point)
         if item is None:
             return False
-
-        reason = self._shops.rejection_for(item, self._preparation.state)
-        if reason is not None:
-            self._show_action_rejection(reason)
-            return True
-
-        self._reset_action_selection()
-        self._selected_item = item
-        if isinstance(item, UnitType):
-            self._upgrade_panel.show_description(item.name.title(), UNIT_TYPES[item].DESCRIPTION)
-        if isinstance(item, BuildingKind):
-            self._upgrade_panel.show_description(item.name.title(), BUILDING_TYPES[item].DESCRIPTION)
+        self._select_shop_item(item)
         return True
 
     def _sell_at(self, point: Point) -> None:
@@ -475,5 +516,5 @@ class GameScene(scenes.Scene):
             can_undo=editing and bool(self._preparation.actions),
             can_sell=editing and bool(player.units or player.buildings),
             selling=self._selling,
-            online=self._game.username is not None,
+            online=self._is_online(),
         )
