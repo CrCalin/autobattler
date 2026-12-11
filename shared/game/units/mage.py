@@ -1,5 +1,6 @@
 from typing import TYPE_CHECKING
 
+from ..geometry import Tile
 from ..player_state import Resource
 from ..upgrade import Upgrade, UpgradeId
 from .unit import Unit, UnitType
@@ -24,7 +25,7 @@ class Mage(Unit):
         UpgradeId.MAGE_HASTE_2: Upgrade("Quick Cast 2", f"+{int(round((1 - _ATTACK_SPEED_BONUS_HASTE_2) * 100))}% a_spd", {Resource.WOOD: 3}, prerequisite = UpgradeId.MAGE_HASTE_1),
     }
 
-    def __init__(self, position: tuple[int, int], game_state: GameState) -> None:
+    def __init__(self, tile: Tile, game_state: GameState) -> None:
         self._move_speed = 12
         self._range = 2.5
 
@@ -33,7 +34,7 @@ class Mage(Unit):
 
         self._max_health = 80
         self._defense = 0
-        super().__init__(position, game_state)
+        super().__init__(tile, game_state)
 
     def _apply_upgrade_effect(self, upgrade: UpgradeId) -> None:
         match upgrade:

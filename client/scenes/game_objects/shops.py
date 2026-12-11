@@ -6,6 +6,7 @@ from arcade.types import Rect
 from client.constants import GAME_WIDTH, GOLD_COLOR
 from shared.game.building import BUILDING_TYPES, BuildingKind
 from shared.game.game_state import GameState
+from shared.game.geometry import Position
 from shared.game.player_action import ActionRejection
 from shared.game.player_state import Resource
 from shared.game.units import UNIT_TYPES
@@ -74,9 +75,9 @@ class Shops:
             return self._building_slots[item]
         return self._unit_slots[item]
 
-    def item_at(self, point: tuple[float, float]) -> ShopItem | None:
+    def item_at(self, position: Position) -> ShopItem | None:
         for item, slot in self._slots():
-            if slot.point_in_rect(point):
+            if slot.point_in_rect(position):
                 return item
         return None
 

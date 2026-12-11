@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from arcade import LBWH, Text, Texture, color, draw_rect_filled, draw_rect_outline, draw_texture_rect
 from arcade.types import Rect
 
+from shared.game.geometry import Position
 from shared.game.player_state import PlayerState, Resource
 from shared.game.upgrade import Upgrade, UpgradeId
 
@@ -45,9 +46,9 @@ class UpgradePanel:
         self._title.text = title
         self._description.text = description
 
-    def upgrade_at(self, point: tuple[float, float]) -> UpgradeId | None:
+    def upgrade_at(self, position: Position) -> UpgradeId | None:
         for key, option in self._options.items():
-            if option.rect.point_in_rect(point):
+            if option.rect.point_in_rect(position):
                 return key
         return None
 

@@ -1,5 +1,6 @@
 from typing import TYPE_CHECKING
 
+from ..geometry import Tile
 from ..player_state import Resource
 from ..upgrade import Upgrade, UpgradeId
 from .unit import Unit, UnitType
@@ -24,7 +25,7 @@ class Ranger(Unit):
         UpgradeId.RANGER_RANGE_2: Upgrade("Longbow 2", f"+{_RANGE_BONUS_2} range", {Resource.WOOD: 3}, prerequisite = UpgradeId.RANGER_RANGE_1),
     }
 
-    def __init__(self, position: tuple[int, int], game_state: GameState) -> None:
+    def __init__(self, tile: Tile, game_state: GameState) -> None:
         self._move_speed = 8
         self._range = 3.5
 
@@ -33,7 +34,7 @@ class Ranger(Unit):
 
         self._max_health = 75
         self._defense = 0
-        super().__init__(position, game_state)
+        super().__init__(tile, game_state)
 
     def _apply_upgrade_effect(self, upgrade: UpgradeId) -> None:
         match upgrade:

@@ -20,12 +20,12 @@ def _outlined_texture(texture: Texture, color: tuple[int, int, int]) -> Texture:
 
 class UnitSprite(Sprite):
     def __init__(self, unit: Unit, outline_color: tuple[int, int, int] | None = None) -> None:
-        x, y = Board.cell_to_pos(*unit.get_board_tile())
+        center = Board.tile_to_position(unit.get_board_tile())
         super().__init__(
             f"client/assets/{unit.unit_type.name.lower()}.png",
             scale=1.5,
-            center_x=x,
-            center_y=y,
+            center_x=center.x,
+            center_y=center.y,
         )
         self.unit = unit
         self.outline_color = outline_color

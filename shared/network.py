@@ -2,6 +2,7 @@ from msgspec import Struct
 from enum import Enum
 
 from shared.game.building import BuildingKind
+from shared.game.geometry import Tile
 from shared.game.player_action import ActionRejection, PreparationAction
 from shared.game.units.unit import UnitType
 from shared.game.upgrade import UpgradeId
@@ -55,13 +56,13 @@ class RoundOutcome(Enum):
 
 
 class FormationUnit(Struct):
-    cell: tuple[int, int]
+    tile: Tile
     unit_type: UnitType
     upgrades: tuple[UpgradeId, ...] = ()
 
 
 # Dismissed tiles in server board coordinates, for player 0 then player 1.
-type DismissedUnits = tuple[list[tuple[int, int]], list[tuple[int, int]]]
+type DismissedUnits = tuple[list[Tile], list[Tile]]
 
 
 class RoundResultEvent(EventBase):

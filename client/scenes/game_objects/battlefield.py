@@ -1,18 +1,18 @@
 from collections.abc import Iterable
-from typing import NamedTuple
 
 from arcade import LBWH, XYWH, Sprite, SpriteList, Text, color, draw_rect_filled, draw_rect_outline, draw_texture_rect, load_texture
 
 from client.constants import ENEMY_OUTLINE, FRIENDLY_OUTLINE, GAME_HEIGHT, GAME_WIDTH, INACTIVE_AREA_TINT
-from client.geometry import Position
-from client.scenes.game_objects.board import BOARD_CELLS_SIZE_X, BOARD_CELLS_SIZE_Y, BOARD_HEIGHT, BOARD_WIDTH, Board
+from client.scenes.game_objects.board import BOARD_HEIGHT, BOARD_WIDTH, TILE_HEIGHT, TILE_WIDTH, Board
 from client.scenes.game_objects.units.unit_sprite import UnitHealthBars, UnitSprite
 from shared.game.building import BuildingKind
 from shared.game.constants import BOARD_SIZE_X, BOARD_SIZE_Y, BUILDING_COLUMNS, BUILDING_ROWS
+from shared.game.geometry import Position, Tile
 from shared.game.units.unit import Unit
 
 _BUILDING_SLOT_SIZE = 40
 _BUILDING_ICON_SIZE = 32
+BUILDING_SLOT_SIZE = Position(_BUILDING_SLOT_SIZE, _BUILDING_SLOT_SIZE)
 
 class Battlefield:
     def __init__(self, background: SpriteList[Sprite]) -> None:
@@ -78,16 +78,16 @@ class Battlefield:
         background.append(board)
 
     @staticmethod
-    def friendly_cell_at(point: tuple[float, float]) -> tuple[int, int] | None:
-        x, y = Board.pos_to_cell(*point)
-        if 0 <= x < BOARD_SIZE_X // 2 and 0 <= y < BOARD_SIZE_Y:
-            return x, y
+    def friendly_tile_at(position: Position) -> Tile | None:
+        tile = Board.position_to_tile(position)
+        if 0 <= tile.x < BOARD_SIZE_X // 2 and 0 <= tile.y < BOARD_SIZE_Y:
+            return tile
         return None
 
-    def friendly_building_slot_at(self, point: tuple[float, float]) -> int | None:
+    def friendly_building_slot_at(self, position: Position) -> int | None:
         # You'd think building slots would be implemented using the Board class, but i'm very very lazy
         for index, slot in enumerate(self.building_slots[0]):
-            if slot.point_in_rect(point):
+            if slot.point_in_rect(position):
                 return index
         return None
 
@@ -143,16 +143,14 @@ class Battlefield:
 
     @staticmethod
     def highlight_unit(unit: Unit) -> None:
-        x, y = Board.cell_to_pos(*unit.get_board_tile())
-        draw_rect_outline(XYWH(x + 2, y + 2, BOARD_CELLS_SIZE_X - 4, BOARD_CELLS_SIZE_Y - 4), color.WHITE)
+        center = Board.tile_to_position(unit.get_board_tile())
+        draw_rect_outline(XYWH(center.x + 2, center.y + 2, TILE_WIDTH - 4, TILE_HEIGHT - 4), color.WHITE)
 
     def highlight_building_slot(self, slot: int) -> None:
         rect = self.building_slots[0][slot]
         draw_rect_outline(XYWH(rect.center_x, rect.center_y, _BUILDING_ICON_SIZE + 2, _BUILDING_ICON_SIZE + 2), color.WHITE)
 
-    def get_slot_position(self, cell: int) -> Position:
+    def get_slot_position(self, slot: int) -> Position:
         """Returns the position on the screen of a building slot"""
-        return Position(
-            self.building_slots[0][cell].center_x,
-            self.building_slots[0][cell].center_y
-        )
+        rect = self.building_slots[0][slot]
+        return Position(rect.center_x, rect.center_y)

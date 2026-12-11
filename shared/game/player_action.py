@@ -2,6 +2,7 @@ from enum import Enum
 from msgspec import Struct
 
 from .building import BuildingKind
+from .geometry import Tile
 from .units.unit import UnitType
 from .upgrade import UpgradeId
 
@@ -26,16 +27,16 @@ class PlayerAction(Struct, tag=True):
 
 
 class PlaceUnitAction(PlayerAction):
-    cell: tuple[int, int]
+    tile: Tile
     unit_type: UnitType
 
 
 class SellUnitAction(PlayerAction):
-    cell: tuple[int, int]
+    tile: Tile
 
 
 class UpgradeUnitAction(PlayerAction):
-    cell: tuple[int, int]
+    tile: Tile
     upgrade: UpgradeId
 
 

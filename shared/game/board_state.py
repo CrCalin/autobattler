@@ -1,6 +1,7 @@
 from typing import TYPE_CHECKING
 
 from .constants import BOARD_SIZE_X, BOARD_SIZE_Y
+from .geometry import Tile
 
 if TYPE_CHECKING:
     from .units.unit import Unit
@@ -11,14 +12,13 @@ class BoardState:
             [None] * BOARD_SIZE_Y for _ in range(BOARD_SIZE_X)
         ]
 
-    def unit_at(self, cell: tuple[int, int]) -> Unit | None:
-        x, y = cell
-        return self._units[x][y]
+    def unit_at(self, tile: Tile) -> Unit | None:
+        return self._units[tile.x][tile.y]
 
     def add_unit(self, unit: Unit) -> None:
-        x, y = unit.get_board_tile()
-        self._units[x][y] = unit
+        tile = unit.get_board_tile()
+        self._units[tile.x][tile.y] = unit
     
     def remove_unit(self, unit: Unit) -> None:
-        x, y = unit.get_board_tile()
-        self._units[x][y] = None
+        tile = unit.get_board_tile()
+        self._units[tile.x][tile.y] = None

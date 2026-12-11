@@ -15,6 +15,7 @@ if TYPE_CHECKING:
 from .board_state import BoardState
 from .building import BUILDING_TYPES
 from .constants import BOARD_SIZE_X, BOARD_SIZE_Y, BUILDING_COLUMNS, BUILDING_ROWS, COMBAT_TICK_LIMIT
+from .geometry import Tile
 from .player_action import (
     ActionRejection, PlaceBuildingAction, PlaceUnitAction, PreparationAction, SellBuildingAction, SellUnitAction, UpgradeBuildingAction,
     UpgradeUnitAction,
@@ -23,7 +24,7 @@ from .units import UNIT_TYPES
 
 # A unit contending for a tile and the ticks remaining on its move timer.
 type MoveContender = tuple[Unit, int]
-type MoveClaims = dict[tuple[int, int], list[MoveContender]]
+type MoveClaims = dict[Tile, list[MoveContender]]
 # The attacker and target of a hit that resolves this tick.
 type Attack = tuple[Unit, Unit]
 
@@ -63,15 +64,16 @@ class GameState:
         if not isinstance(action, (PlaceUnitAction, SellUnitAction, UpgradeUnitAction)):
             return ActionRejection.UNAVAILABLE
 
-        x, y = action.cell
-        if not (0 <= x < BOARD_SIZE_X // 2 and 0 <= y < BOARD_SIZE_Y):
+        tile = action.tile
+        if not (0 <= tile.x < BOARD_SIZE_X // 2 and 0 <= tile.y < BOARD_SIZE_Y):
             return ActionRejection.OUTSIDE_TERRITORY
 
         # Both clients view their own territory on the left.
-        cell = (x if player_index == 0 else BOARD_SIZE_X - 1 - x, y)
+        if player_index == 1:
+            tile = tile.mirrored()
         if isinstance(action, PlaceUnitAction):
-            return self._place_unit(player, cell, action.unit_type)
-        unit = self._board.unit_at(cell)
+            return self._place_unit(player, tile, action.unit_type)
+        unit = self._board.unit_at(tile)
         if isinstance(action, UpgradeUnitAction):
             return self._upgrade_unit(player, unit, action.upgrade)
         # If we reach here it is sell unit
@@ -79,15 +81,15 @@ class GameState:
             return ActionRejection.NO_UNIT_TO_SELL
         return None
 
-    def _place_unit(self, player: PlayerState, cell: tuple[int, int], unit_type: UnitType) -> ActionRejection | None:
+    def _place_unit(self, player: PlayerState, tile: Tile, unit_type: UnitType) -> ActionRejection | None:
         unit_class = UNIT_TYPES.get(unit_type)
         if unit_class is None:
             return ActionRejection.UNAVAILABLE
-        if self._board.unit_at(cell) is not None:
+        if self._board.unit_at(tile) is not None:
             return ActionRejection.TILE_OCCUPIED
         if not self.can_buy(player, unit_class):
             return ActionRejection.NOT_ENOUGH_GOLD
-        new_unit = unit_class(cell, self)
+        new_unit = unit_class(tile, self)
         player.resources[Resource.GOLD] -= new_unit.COST
         self.add_unit(player, new_unit)
         return None
@@ -175,16 +177,16 @@ class GameState:
         
         return False
 
-    def settle_round_economy(self, player: PlayerState) -> list[tuple[int, int]]:
+    def settle_round_economy(self, player: PlayerState) -> list[Tile]:
         """Pay income and upkeep, returning the tiles of any dismissed units."""
         for resource in Resource:
             player.resources[resource] += player.resource_income(resource)
         return self._collect_gold_upkeep(player)
 
-    def _collect_gold_upkeep(self, player: PlayerState) -> list[tuple[int, int]]:
+    def _collect_gold_upkeep(self, player: PlayerState) -> list[Tile]:
         gold = player.resources[Resource.GOLD]
         upkeep = player.gold_upkeep
-        dismissed: list[tuple[int, int]] = []
+        dismissed: list[Tile] = []
         # Dismiss the newest recruits first.
         for unit in reversed(player.units.copy()):
             if upkeep <= gold:
@@ -210,14 +212,14 @@ class GameState:
     def combat_hash(self) -> bytes:
         # Starting tiles identify units even after they move or are removed from the board.
         players = [
-            [unit.combat_state() for unit in sorted(player.units, key=lambda unit: unit.starting_position)]
+            [unit.combat_state() for unit in sorted(player.units, key=lambda unit: unit.starting_tile)]
             for player in (self._player1, self._player2)
         ]
-        board: list[tuple[int, int] | None] = []
+        board: list[Tile | None] = []
         for x in range(BOARD_SIZE_X):
             for y in range(BOARD_SIZE_Y):
-                unit = self._board.unit_at((x, y))
-                board.append(unit.starting_position if unit is not None else None)
+                unit = self._board.unit_at(Tile(x, y))
+                board.append(unit.starting_tile if unit is not None else None)
         return blake2b(msgpack.encode([players, board]), digest_size=8).digest()
 
     @staticmethod
@@ -264,7 +266,7 @@ class GameState:
         # All units read the same board and health before any actions resolve.
         for unit in (*self._player1.units, *self._player2.units):
             action = unit.tick()
-            if isinstance(action, tuple):
+            if isinstance(action, Tile):
                 if action not in moves:
                     moves[action] = []
                 moves[action].append((unit, 0))
@@ -282,12 +284,13 @@ class GameState:
         contenders.sort(key=self._move_priority, reverse=True)
         if len(contenders) > 1 and self._move_priority(contenders[0]) == self._move_priority(contenders[1]):
             return None
-        return contenders[0][0]
+        winner, _ = contenders[0]
+        return winner
 
-    def _resolve_finished_moves(self, moves: MoveClaims) -> tuple[list[Unit], dict[Unit, tuple[int, int]]]:
+    def _resolve_finished_moves(self, moves: MoveClaims) -> tuple[list[Unit], dict[Unit, Tile]]:
         """Return units that moved and the rejected destinations of the units that lost."""
         completed: list[Unit] = []
-        canceled_moves: dict[Unit, tuple[int, int]] = {}
+        canceled_moves: dict[Unit, Tile] = {}
         for destination, contenders in moves.items():
             unit = self._move_winner(contenders)
             for contender, _ in contenders:
@@ -312,10 +315,10 @@ class GameState:
                     self._board.remove_unit(unit)
                     player.units.remove(unit)
 
-    def _resolve_move_reservations(self, canceled_moves: dict[Unit, tuple[int, int]]) -> None:
+    def _resolve_move_reservations(self, canceled_moves: dict[Unit, Tile]) -> None:
         # A move holds its reservation until it finishes or loses to another contender.
         # Keep rejected tiles blocked for that unit until this tick finishes.
-        unavailable: dict[Unit, set[tuple[int, int]]] = {} # This only exists because the loop can go multiple times, and we dont want to check the same tile multiple times
+        unavailable: dict[Unit, set[Tile]] = {} # This only exists because the loop can go multiple times, and we dont want to check the same tile multiple times
         while True: # yes, while True, surely it won't run forever right?
             for unit, destination in canceled_moves.items():
                 if unit.alive:
@@ -326,7 +329,7 @@ class GameState:
             if not canceled_moves:
                 return
 
-    def _find_reservation_conflicts(self) -> dict[Unit, tuple[int, int]]:
+    def _find_reservation_conflicts(self) -> dict[Unit, Tile]:
         reservations, conflicts = self._collect_move_reservations()
         for destination, contenders in reservations.items():
             if len(contenders) == 1:
@@ -337,11 +340,11 @@ class GameState:
                     conflicts[unit] = destination
         return conflicts
 
-    def _collect_move_reservations(self) -> tuple[MoveClaims, dict[Unit, tuple[int, int]]]:
+    def _collect_move_reservations(self) -> tuple[MoveClaims, dict[Unit, Tile]]:
         """Return claims on empty tiles and moves blocked by occupied tiles."""
         # Group in-progress moves by destination tile.
         reservations: MoveClaims = {}
-        conflicts: dict[Unit, tuple[int, int]] = {}
+        conflicts: dict[Unit, Tile] = {}
         for unit in self._player1.units + self._player2.units:
             movement = unit.get_movement()
             if movement is None:

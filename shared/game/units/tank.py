@@ -1,5 +1,6 @@
 from typing import TYPE_CHECKING
 
+from ..geometry import Tile
 from ..player_state import Resource
 from ..upgrade import Upgrade, UpgradeId
 from .unit import Unit, UnitType
@@ -27,7 +28,7 @@ class Tank(Unit):
         UpgradeId.TANK_HEALTH_2: Upgrade("Health path 2", f"+{_HEALTH_BONUS_HP_2} h", {Resource.WOOD: 2}, prerequisite = UpgradeId.TANK_HEALTH_1),
     }
 
-    def __init__(self, position: tuple[int, int], game_state: GameState) -> None:
+    def __init__(self, tile: Tile, game_state: GameState) -> None:
         self._move_speed = 15
         self._range = 1
 
@@ -36,7 +37,7 @@ class Tank(Unit):
 
         self._max_health = 200
         self._defense = 3
-        super().__init__(position, game_state)
+        super().__init__(tile, game_state)
 
     def _add_health(self, amount: int) -> None:
         self._max_health += amount

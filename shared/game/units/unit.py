@@ -4,19 +4,15 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import IntEnum
 from functools import partial
-from typing import ClassVar, NamedTuple, TYPE_CHECKING
+from typing import ClassVar, TYPE_CHECKING
 
 from ..constants import BOARD_SIZE_X, BOARD_SIZE_Y, COMBAT_TICKS_PER_SECOND
+from ..geometry import Tile
 from ..upgrade import Upgrade, UpgradeId
 from .actions import UnitAction
 
 if TYPE_CHECKING:
     from ..game_state import GameState
-
-# A board tile, as (x, y).
-class Tile(NamedTuple):
-    x: int
-    y: int
 
 class UnitType(IntEnum):
     RANGER = 0
@@ -68,9 +64,9 @@ class Unit:
 
     # Setup
 
-    def __init__(self, position: Tile, game_state: GameState) -> None:
-        self._board_position = position
-        self.starting_position = position
+    def __init__(self, tile: Tile, game_state: GameState) -> None:
+        self._tile = Tile(*tile)  # accepts a plain (x, y) tuple too
+        self.starting_tile = self._tile
         self._game_state = game_state
         self._health = self._max_health
         self.upgrades: list[UpgradeId] = []
@@ -104,8 +100,8 @@ class Unit:
     # State
 
     def get_board_tile(self) -> Tile:
-        """Returns the cell the unit is in"""
-        return self._board_position
+        """Returns the tile the unit is in"""
+        return self._tile
 
     @property
     def alive(self) -> bool:
@@ -121,7 +117,7 @@ class Unit:
         Relies on the unit's move speed not changing during the move.
         """
         destination = self._action.goal
-        if self._action.kind == UnitAction.MOVING and isinstance(destination, tuple) and destination != self._board_position:
+        if self._action.kind == UnitAction.MOVING and isinstance(destination, Tile) and destination != self._tile:
             return destination, self._action.ticks_left, self._move_speed
         return None
 
@@ -129,14 +125,14 @@ class Unit:
         """Everything that goes into the combat hash, so both sides can check they agree."""
         target = self._action.goal
         return {
-            "start": self.starting_position,
-            "position": self._board_position,
+            "start": self.starting_tile,
+            "position": self._tile,
             "type": self.unit_type.name,
             "upgrades": [upgrade.value for upgrade in self.upgrades],
             "health": self._health,
-            "target": self._target.starting_position if self._target is not None else None,
+            "target": self._target.starting_tile if self._target is not None else None,
             "action": self._action.kind.name,
-            "destination": target.starting_position if isinstance(target, Unit) else target,
+            "destination": target.starting_tile if isinstance(target, Unit) else target,
             "remaining": self._action.ticks_left,
         }
 
@@ -165,10 +161,10 @@ class Unit:
 
     def _tick_movement(self) -> Tile | None:
         destination = self._action.goal
-        if not isinstance(destination, tuple):
+        if not isinstance(destination, Tile):
             raise TypeError(f"A moving unit needs a destination tile, got {destination}")
 
-        if destination == self._board_position or self._game_state.board.unit_at(destination) is not None:
+        if destination == self._tile or self._game_state.board.unit_at(destination) is not None:
             self.update_action()
         elif self._action.ticks_left != 0:
             self._action = _Action(UnitAction.MOVING, destination, self._action.ticks_left - 1)
@@ -202,7 +198,7 @@ class Unit:
             self._action = _IDLE
         elif not self._in_range(self._target):
             destination = self._pathfind(unavailable)
-            duration = 1 if destination == self._board_position else self._move_speed
+            duration = 1 if destination == self._tile else self._move_speed
             self._action = _Action(UnitAction.MOVING, destination, duration)
         else:
             self._action = _Action(UnitAction.ATTACKING, self._target, self._attack_speed)
@@ -210,7 +206,7 @@ class Unit:
     def move_to(self, destination: Tile) -> None:
         board = self._game_state.board
         board.remove_unit(self)
-        self._board_position = destination
+        self._tile = destination
         board.add_unit(self)
 
     def cancel_move(self, unavailable: set[Tile]) -> None:
@@ -238,13 +234,13 @@ class Unit:
     def _target_tiebreaker(unit: Unit) -> tuple[float, Tile]:
         """Break ties by distance from the middle row, then by tile coordinates."""
         # choose the one closest to the middle of the board on the y axis
-        position = unit.get_board_tile()
-        distance_from_middle = math.fabs(position[1] - (BOARD_SIZE_Y - 1) / 2)
-        return distance_from_middle, position
+        tile = unit.get_board_tile()
+        distance_from_middle = math.fabs(tile.y - (BOARD_SIZE_Y - 1) / 2)
+        return distance_from_middle, tile
 
     def _distance_to(self, unit: Unit) -> float:
         # Euclidean distance
-        return math.dist(self._board_position, unit.get_board_tile())
+        return math.dist(self._tile, unit.get_board_tile())
 
     def _in_range(self, unit: Unit) -> bool:
         return self._distance_to(unit) <= self._range
@@ -256,7 +252,7 @@ class Unit:
         Find the next step into attack range, or return the current tile to wait.
         Yes, this `unavailable` parameter is hella spaghetti code, but i dont care.
         """
-        start = self._board_position
+        start = self._tile
         if self._target is None or self._in_range(self._target):
             return start
 
@@ -267,29 +263,29 @@ class Unit:
             return first_step
         return self._step_closer(target, neighbors)
 
-    def _empty_neighbors(self, cell: Tile, unavailable: set[Tile] | None) -> list[Tile]:
+    def _empty_neighbors(self, tile: Tile, unavailable: set[Tile] | None) -> list[Tile]:
         board = self._game_state.board
-        x, y = cell
+        x, y = tile
         neighbors: list[Tile] = []
-        for nx, ny in ((x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)):
-            if unavailable is not None and (nx, ny) in unavailable:
+        for neighbor in (Tile(x - 1, y), Tile(x + 1, y), Tile(x, y - 1), Tile(x, y + 1)):
+            if unavailable is not None and neighbor in unavailable:
                 continue
-            if 0 <= nx < BOARD_SIZE_X and 0 <= ny < BOARD_SIZE_Y and board.unit_at((nx, ny)) is None:
-                neighbors.append(Tile(nx, ny))
+            if 0 <= neighbor.x < BOARD_SIZE_X and 0 <= neighbor.y < BOARD_SIZE_Y and board.unit_at(neighbor) is None:
+                neighbors.append(neighbor)
         return neighbors
 
     def _find_step_into_range(
         self, target: Tile, neighbors: list[Tile], unavailable: set[Tile] | None,
     ) -> Tile | None:
         """Breadth-first search for the nearest tile in range of the target, returning the first step towards it."""
-        visited = {self._board_position, *neighbors}
+        visited = {self._tile, *neighbors}
         # Each entry is a tile to explore and the first step taken to reach it.
-        queue = deque((cell, cell) for cell in neighbors)
+        queue = deque((tile, tile) for tile in neighbors)
         while queue:
-            cell, first_step = queue.popleft()
-            if math.dist(cell, target) <= self._range:
+            tile, first_step = queue.popleft()
+            if math.dist(tile, target) <= self._range:
                 return first_step
-            for neighbor in self._empty_neighbors(cell, unavailable):
+            for neighbor in self._empty_neighbors(tile, unavailable):
                 if neighbor not in visited:
                     visited.add(neighbor)
                     queue.append((neighbor, first_step))
@@ -297,6 +293,6 @@ class Unit:
 
     def _step_closer(self, target: Tile, neighbors: list[Tile]) -> Tile:
         """Fallback when no tile in range is reachable: step to the neighbor closest to the target, if it's closer."""
-        start = self._board_position
+        start = self._tile
         closest = min(neighbors, key=partial(math.dist, target), default=start)
         return closest if math.dist(closest, target) < math.dist(start, target) else start

@@ -9,8 +9,9 @@ from PIL import Image
 from client.constants import ENEMY_OUTLINE, FRIENDLY_OUTLINE
 from client.scenes.game_objects.board import Board
 from client.scenes.game_objects.units.unit_sprite import UnitHealthBars, UnitSprite
-from shared.game.constants import BOARD_SIZE_X, COMBAT_TICK_LIMIT, COMBAT_TICKS_PER_SECOND
+from shared.game.constants import COMBAT_TICK_LIMIT, COMBAT_TICKS_PER_SECOND
 from shared.game.game_state import Attack, GameState
+from shared.game.geometry import Position, Tile
 from shared.game.units import UNIT_TYPES
 from shared.game.units.unit import Unit
 from shared.network import FormationUnit, RoundOutcome, RoundResultEvent
@@ -43,8 +44,8 @@ class Hit:
     tick: int
     attacker: UnitSprite
     target: UnitSprite
-    start: tuple[float, float]
-    end: tuple[float, float]
+    start: Position
+    end: Position
 
 
 class CombatPlayback:
@@ -70,18 +71,17 @@ class CombatPlayback:
         player = self._game_state.player(player_index)
         outline = FRIENDLY_OUTLINE if player_index == self.result.player_index else ENEMY_OUTLINE
         for entry in formation:
-            unit = UNIT_TYPES[entry.unit_type](entry.cell, self._game_state)
+            unit = UNIT_TYPES[entry.unit_type](entry.tile, self._game_state)
             unit.apply_upgrades(entry.upgrades)
             self._game_state.add_unit(player, unit)
             sprite = UnitSprite(unit, outline)
             self._unit_sprites[unit] = sprite
             self._sprites.append(sprite)
 
-    def _tile_to_position(self, tile: tuple[int, int]) -> tuple[float, float]:
-        x, y = tile
+    def _tile_to_position(self, tile: Tile) -> Position:
         if self.result.player_index == 1:
-            x = BOARD_SIZE_X - 1 - x
-        return Board.cell_to_pos(x, y)
+            tile = tile.mirrored()
+        return Board.tile_to_position(tile)
 
     def _running(self) -> bool:
         return self._ticks < COMBAT_TICK_LIMIT and all(self._game_state.player(index).units for index in range(2))
@@ -146,7 +146,7 @@ class CombatPlayback:
             damage += attacker.level
         return damage
 
-    def draw(self, castle_center: tuple[float, float], enemy_castle_center: tuple[float, float]) -> None:
+    def draw(self, castle_center: Position, enemy_castle_center: Position) -> None:
         self._position_unit_sprites()
         self._sprites.draw(pixelated=True)
         self._draw_unit_hits()
@@ -157,16 +157,18 @@ class CombatPlayback:
         running = self._running() and self.castle_hit_started is None
         fraction = clamp(self._elapsed / _TIME_PER_TICK - self._ticks, 0.0, 1.0)
         for sprite in self._sprites:
-            x, y = self._tile_to_position(sprite.unit.get_board_tile())
+            position = self._tile_to_position(sprite.unit.get_board_tile())
             movement = sprite.unit.get_movement() if running else None
             if movement is not None:
                 destination, remaining, total = movement
-                target_x, target_y = self._tile_to_position(destination)
+                target = self._tile_to_position(destination)
                 # A move commits on the tick after its countdown reaches zero, so we're off by one with "total"
                 progress = (total - remaining + fraction) / (total + 1)
-                x += (target_x - x) * progress # linear interpolation,
-                y += (target_y - y) * progress # based on the progress of the movement
-            sprite.position = (x, y)
+                position = Position(
+                    position.x + (target.x - position.x) * progress, # linear interpolation,
+                    position.y + (target.y - position.y) * progress, # based on the progress of the movement
+                )
+            sprite.position = position
 
     def _draw_unit_hits(self) -> None:
         for hit in self._hits:
@@ -184,7 +186,7 @@ class CombatPlayback:
             assert attacker.outline_color is not None
             self._draw_arrow(hit.start, hit.end, attacker.outline_color, alpha)
 
-    def _draw_castle_hits(self, castle_center: tuple[float, float], enemy_castle_center: tuple[float, float]) -> None:
+    def _draw_castle_hits(self, castle_center: Position, enemy_castle_center: Position) -> None:
         if self.castle_hit_started is None:
             return
         destination = enemy_castle_center if self.result.outcome is RoundOutcome.WIN else castle_center
@@ -202,10 +204,10 @@ class CombatPlayback:
                 self._draw_arrow(start, destination, (red, green, blue), alpha, line_width=_CASTLE_ARROW_WIDTH)
 
     @staticmethod
-    def _draw_arrow(start: tuple[float, float], end: tuple[float, float], color: tuple[int, int, int], alpha: int, line_width: float = _ARROW_WIDTH) -> None:
+    def _draw_arrow(start: Position, end: Position, color: tuple[int, int, int], alpha: int, line_width: float = _ARROW_WIDTH) -> None:
         x, y = end
         distance = math.dist(start, end)
-        dx, dy = (x - start[0]) / distance, (y - start[1]) / distance
+        dx, dy = (x - start.x) / distance, (y - start.y) / distance
         head_half_width = _ARROW_HEAD_HALF_WIDTH + line_width - _ARROW_WIDTH
         head_length = _ARROW_HEAD_LENGTH * head_half_width / _ARROW_HEAD_HALF_WIDTH
         base_x, base_y = x - dx * head_length, y - dy * head_length

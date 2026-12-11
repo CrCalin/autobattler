@@ -2,18 +2,19 @@ from arcade import LBWH, MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, Sprite, SpriteLi
 from arcade.gui import UIAnchorLayout, UIBoxLayout, UIFlatButton, UILabel, UIOnClickEvent
 from websockets import ConnectionClosed
 
-from client.constants import GAME_HEIGHT, GAME_WIDTH, INACTIVE_AREA_TINT
 from client import scenes
+from client.constants import GAME_HEIGHT, GAME_WIDTH, INACTIVE_AREA_TINT
 from client.scenes.combat_playback import CombatPlayback
-from client.scenes.game_objects.battlefield import Battlefield
+from client.scenes.game_objects.battlefield import BUILDING_SLOT_SIZE, Battlefield
+from client.scenes.game_objects.board import TILE_SIZE, Board
 from client.scenes.game_objects.match_hud import MatchHUD, PreparationControl
 from client.scenes.game_objects.preparation import Preparation
 from client.scenes.game_objects.shops import ShopItem, Shops, UNAFFORDABLE_SHOP_TINT
+from client.scenes.game_objects.tooltip import Tooltip
 from client.scenes.game_objects.upgrade_panel import UpgradePanel
-from client.scenes.game_objects.units.tooltip import Tooltip
-from client.scenes.game_objects.board import Board
 from client.ui_helpers import tree_from_dict
 from shared.game.building import BUILDING_TYPES, BuildingKind
+from shared.game.geometry import Position, Tile
 from shared.game.player_action import (
     ActionRejection, PlaceBuildingAction, PlaceUnitAction, PreparationAction, SellBuildingAction, SellUnitAction,
     UpgradeBuildingAction, UpgradeUnitAction,
@@ -22,8 +23,6 @@ from shared.game.player_state import PlayerState, Resource
 from shared.game.units import UNIT_TYPES
 from shared.game.units.unit import Unit, UnitType
 from shared.network import DisconnectEvent, Event, ReadyEvent, ReadyResultEvent, RoundOutcome, RoundResultEvent
-
-type Point = tuple[float, float]
 
 _UNIT_HOTKEYS = {
     key.KEY_1: UnitType.FIGHTER, key.NUM_1: UnitType.FIGHTER,
@@ -188,25 +187,25 @@ class GameScene(scenes.Scene):
             return
 
         world_x, world_y, _ = self._camera.unproject((x, y))
-        point = (world_x, world_y)
+        position = Position(world_x, world_y)
 
-        if self._try_press_control(point) or self._try_select_shop_item(point):
+        if self._try_press_control(position) or self._try_select_shop_item(position):
             return
         if self._selling:
-            self._sell_at(point)
+            self._sell_at(position)
             return
-        if self._try_upgrade_at(point) or self._try_place_building_at(point):
+        if self._try_upgrade_at(position) or self._try_place_building_at(position):
             return
 
-        slot = self._battlefield.friendly_building_slot_at(point)
+        slot = self._battlefield.friendly_building_slot_at(position)
         if slot is not None:
             self._handle_building_slot_click(slot)
         else:
-            self._handle_unit_tile_click(self._battlefield.friendly_cell_at(point))
+            self._handle_unit_tile_click(self._battlefield.friendly_tile_at(position))
 
-    def _try_press_control(self, point: Point) -> bool:
+    def _try_press_control(self, position: Position) -> bool:
         """The Ready, Undo and Sell buttons."""
-        control = self._hud.control_at(point, online=self._is_online())
+        control = self._hud.control_at(position, online=self._is_online())
         match control:
             case PreparationControl.READY:
                 self._submit_ready()
@@ -216,20 +215,20 @@ class GameScene(scenes.Scene):
                 self._toggle_selling()
         return control is not None
 
-    def _try_select_shop_item(self, point: Point) -> bool:
-        item = self._shops.item_at(point)
+    def _try_select_shop_item(self, position: Position) -> bool:
+        item = self._shops.item_at(position)
         if item is None:
             return False
         self._select_shop_item(item)
         return True
 
-    def _sell_at(self, point: Point) -> None:
-        slot = self._battlefield.friendly_building_slot_at(point)
-        cell = self._battlefield.friendly_cell_at(point)
+    def _sell_at(self, position: Position) -> None:
+        slot = self._battlefield.friendly_building_slot_at(position)
+        tile = self._battlefield.friendly_tile_at(position)
         if slot is not None:
             action = SellBuildingAction(slot)
-        elif cell is not None:
-            action = SellUnitAction(cell)
+        elif tile is not None:
+            action = SellUnitAction(tile)
         else:
             self._show_action_rejection(ActionRejection.OUTSIDE_TERRITORY)
             return
@@ -237,14 +236,14 @@ class GameScene(scenes.Scene):
         if self._record_action(action):
             self._reset_action_selection()
 
-    def _try_upgrade_at(self, point: Point) -> bool:
-        return self._try_upgrade_unit_at(point) or self._try_upgrade_building_at(point)
+    def _try_upgrade_at(self, position: Position) -> bool:
+        return self._try_upgrade_unit_at(position) or self._try_upgrade_building_at(position)
 
-    def _try_upgrade_unit_at(self, point: Point) -> bool:
+    def _try_upgrade_unit_at(self, position: Position) -> bool:
         unit = self._selected_unit
         if unit is None:
             return False
-        upgrade_id = self._upgrade_panel.upgrade_at(point)
+        upgrade_id = self._upgrade_panel.upgrade_at(position)
         if upgrade_id is None:
             return False
 
@@ -254,11 +253,11 @@ class GameScene(scenes.Scene):
                 self._select_unit(unit)  # refresh the panel with the next upgrades
         return True
 
-    def _try_upgrade_building_at(self, point: Point) -> bool:
+    def _try_upgrade_building_at(self, position: Position) -> bool:
         slot = self._selected_building_slot
         if slot is None:
             return False
-        upgrade_id = self._upgrade_panel.upgrade_at(point)
+        upgrade_id = self._upgrade_panel.upgrade_at(position)
         if upgrade_id is None:
             return False
 
@@ -268,12 +267,12 @@ class GameScene(scenes.Scene):
                 self._select_building(slot)  # refresh the panel with the next upgrades
         return True
 
-    def _try_place_building_at(self, point: Point) -> bool:
+    def _try_place_building_at(self, position: Position) -> bool:
         kind = self._selected_item
         if not isinstance(kind, BuildingKind):
             return False
 
-        slot = self._battlefield.friendly_building_slot_at(point)
+        slot = self._battlefield.friendly_building_slot_at(position)
         if slot is None or self._record_action(PlaceBuildingAction(slot, kind)):
             self._reset_action_selection()
         return True
@@ -284,14 +283,14 @@ class GameScene(scenes.Scene):
         else:
             self._reset_action_selection()
 
-    def _handle_unit_tile_click(self, cell: tuple[int, int] | None) -> None:
-        if cell is None:
+    def _handle_unit_tile_click(self, tile: Tile | None) -> None:
+        if tile is None:
             self._reset_action_selection()
         elif isinstance(self._selected_item, UnitType):
-            if self._record_action(PlaceUnitAction(cell, self._selected_item)):
+            if self._record_action(PlaceUnitAction(tile, self._selected_item)):
                 self._reset_action_selection()
         elif self._selected_item is None:
-            unit = self._preparation.state.board.unit_at(cell)
+            unit = self._preparation.state.board.unit_at(tile)
             if unit is None:
                 self._reset_action_selection()
             else:
@@ -504,11 +503,13 @@ class GameScene(scenes.Scene):
             self._battlefield.draw_sell_overlay()
         elif self._selected_unit is not None:
             self._battlefield.highlight_unit(self._selected_unit)
-            self._tooltip.draw(self._selected_unit.stat_lines(), Board.cell_to_pos(*self._selected_unit.get_board_tile()))
+            center = Board.tile_to_position(self._selected_unit.get_board_tile())
+            self._tooltip.draw(self._selected_unit.stat_lines(), center, TILE_SIZE)
         elif self._selected_building_slot is not None:
             self._battlefield.highlight_building_slot(self._selected_building_slot)
             building = self._preparation.player.buildings[self._selected_building_slot]
-            self._tooltip.draw(building.stat_lines(), self._battlefield.get_slot_position(self._selected_building_slot))
+            center = self._battlefield.get_slot_position(self._selected_building_slot)
+            self._tooltip.draw(building.stat_lines(), center, BUILDING_SLOT_SIZE)
 
     def _draw_preparation_controls(self, player: PlayerState) -> None:
         editing = not self._ready_pending and not player.ready

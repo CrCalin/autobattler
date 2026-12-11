@@ -2,7 +2,6 @@ from collections.abc import Sequence
 from copy import deepcopy
 
 from shared.game.building import BUILDING_TYPES
-from shared.game.constants import BOARD_SIZE_X
 from shared.game.game_state import GameState
 from shared.game.player_action import ActionRejection, PreparationAction
 from shared.game.player_state import PlayerState, Resource
@@ -45,7 +44,8 @@ class Preparation:
         self._state = deepcopy(self._start)
         failure = self._state.replay_player_actions(0, self._actions)
         if failure is not None:
-            del self._actions[failure[0]:]
+            failed_index, _ = failure
+            del self._actions[failed_index:]
 
     def begin_round(self, result: RoundResultEvent) -> None:
         self._restore_round_state(result)
@@ -69,11 +69,9 @@ class Preparation:
 
     def _restore_formation(self, player: PlayerState, server_index: int, result: RoundResultEvent) -> None:
         for entry in result.formations[server_index]:
-            if entry.cell in result.dismissed_units[server_index]:
+            if entry.tile in result.dismissed_units[server_index]:
                 continue
-            x, y = entry.cell
-            if result.player_index == 1:
-                x = BOARD_SIZE_X - 1 - x
-            unit = UNIT_TYPES[entry.unit_type]((x, y), self._state)
+            tile = entry.tile.mirrored() if result.player_index == 1 else entry.tile
+            unit = UNIT_TYPES[entry.unit_type](tile, self._state)
             unit.apply_upgrades(entry.upgrades)
             self._state.add_unit(player, unit)

@@ -1,14 +1,11 @@
 from arcade import LBWH, Text, color, draw_rect_filled, draw_rect_outline
 
 from client.constants import GAME_HEIGHT
-from client.geometry import Position
-from client.scenes.game_objects.battlefield import BOARD_CELLS_SIZE_Y, Battlefield
-from client.scenes.game_objects.board import BOARD_CELLS_SIZE_X, Board
-from shared.game.building import Building
-from shared.game.units.unit import Unit
+from shared.game.geometry import Position
 
 _PADDING = 3
-_GAP = 2  # space between the tile and the box
+_GAP = 2  # space between the thing being described and the box
+
 
 class Tooltip:
     def __init__(self) -> None:
@@ -17,13 +14,14 @@ class Tooltip:
             anchor_x="left", anchor_y="bottom", multiline=True, width=80,
         )
 
-    def draw(self, stat_lines: list[str], position: Position) -> None:
+    def draw(self, stat_lines: list[str], center: Position, size: Position) -> None:
+        """Draw the lines in a box just right of the object at `center`, which is `size` wide and tall."""
         self._text.text = "\n".join(stat_lines)
 
         width = self._text.content_width + 2 * _PADDING
         height = self._text.content_height + 2 * _PADDING
-        left = position.x + BOARD_CELLS_SIZE_X / 2 + _GAP
-        bottom = min(position.y + BOARD_CELLS_SIZE_Y / 4, GAME_HEIGHT - height)
+        left = center.x + size.x / 2 + _GAP
+        bottom = min(center.y + size.y / 4, GAME_HEIGHT - height)
 
         box = LBWH(left, bottom, width, height)
         draw_rect_filled(box, (0, 0, 0, 200))

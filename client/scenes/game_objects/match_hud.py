@@ -6,6 +6,7 @@ from arcade.types import Rect
 
 from client.constants import ENEMY_OUTLINE, FRIENDLY_OUTLINE, GAME_HEIGHT, GAME_WIDTH, GOLD_COLOR
 from shared.game.constants import CASTLE_MAX_HEALTH
+from shared.game.geometry import Position
 from shared.game.player_state import PlayerState, Resource
 from shared.utils import clamp
 
@@ -90,12 +91,12 @@ class MatchHUD:
             multiline=True, width=int(resource_panel.width) - 16, align="center",
         )
 
-    def control_at(self, point: tuple[float, float], *, online: bool) -> PreparationControl | None:
-        if online and self._ready_button.point_in_rect(point):
+    def control_at(self, position: Position, *, online: bool) -> PreparationControl | None:
+        if online and self._ready_button.point_in_rect(position):
             return PreparationControl.READY
-        if self._undo_button.point_in_rect(point):
+        if self._undo_button.point_in_rect(position):
             return PreparationControl.UNDO
-        if self._sell_button.point_in_rect(point):
+        if self._sell_button.point_in_rect(position):
             return PreparationControl.SELL
         return None
 
@@ -105,9 +106,10 @@ class MatchHUD:
     def set_status(self, text: str) -> None:
         self._status.text = text
 
-    def castle_centers(self) -> tuple[tuple[float, float], tuple[float, float]]:
+    def castle_centers(self) -> tuple[Position, Position]:
         """Return the centers of the friendly and enemy castle bars, in that order."""
-        return self._castle_health_bars[0].center, self._castle_health_bars[1].center
+        friendly, enemy = self._castle_health_bars
+        return Position(*friendly.center), Position(*enemy.center)
 
     def draw_castle_health(self, friendly_health: int, enemy_health: int) -> None:
         self._draw_castle_health_bar(0, friendly_health, FRIENDLY_OUTLINE)

@@ -1,5 +1,6 @@
 from typing import TYPE_CHECKING
 
+from ..geometry import Tile
 from ..player_state import Resource
 from ..upgrade import Upgrade, UpgradeId
 from .unit import Unit, UnitType
@@ -22,7 +23,7 @@ class Fighter(Unit):
         UpgradeId.FIGHTER_DEFENSE_MELT_2: Upgrade("Defense Melter 2", f"+{2 * _DAMAGE_BONUS_DEFENSE_MELTER} dmg a_sp/2", {Resource.WOOD: 2}, prerequisite = UpgradeId.FIGHTER_DEFENSE_MELT),
     }
 
-    def __init__(self, position: tuple[int, int], game_state: GameState) -> None:
+    def __init__(self, tile: Tile, game_state: GameState) -> None:
         self._move_speed = 10
         self._range = 1.5
 
@@ -31,7 +32,7 @@ class Fighter(Unit):
 
         self._max_health = 100
         self._defense = 0
-        super().__init__(position, game_state)
+        super().__init__(tile, game_state)
 
     def _apply_upgrade_effect(self, upgrade: UpgradeId) -> None:
         match upgrade:
