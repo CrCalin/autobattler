@@ -28,14 +28,14 @@ class UnitType(IntEnum):
 class _Action:
     """
     What the unit is currently doing.\n
-    if kind == IDLE, then target is None\n
-    if kind == MOVING, then target is the destination tile\n
-    if kind == ATTACKING, then target is the Unit being attacked
+    if kind == IDLE, then goal is None\n
+    if kind == MOVING, then goal is the destination tile\n
+    if kind == ATTACKING, then goal is the Unit being attacked
 
     ticks_left is the number of ticks remaining for the action to complete
     """
     kind: UnitAction
-    target: Tile | Unit | None = None
+    goal: Tile | Unit | None = None
     ticks_left: int = 0
 
 
@@ -118,14 +118,14 @@ class Unit:
         Return (destination tile, ticks remaining, initial move timer) while moving.
         Relies on the unit's move speed not changing during the move.
         """
-        destination = self._action.target
+        destination = self._action.goal
         if self._action.kind == UnitAction.MOVING and isinstance(destination, tuple) and destination != self._board_position:
             return destination, self._action.ticks_left, self._move_speed
         return None
 
     def combat_state(self) -> dict[str, object]:
         """Everything that goes into the combat hash, so both sides can check they agree."""
-        target = self._action.target
+        target = self._action.goal
         return {
             "start": self.starting_position,
             "position": self._board_position,
@@ -162,7 +162,7 @@ class Unit:
         return None
 
     def _tick_movement(self) -> Tile | None:
-        destination = self._action.target
+        destination = self._action.goal
         if not isinstance(destination, tuple):
             raise TypeError(f"A moving unit needs a destination tile, got {destination}")
 
@@ -176,7 +176,7 @@ class Unit:
         return None
 
     def _tick_attack(self) -> Unit | None:
-        target = self._action.target
+        target = self._action.goal
         if not isinstance(target, Unit):
             raise TypeError(f"An attacking unit needs a target unit, got {target}")
 

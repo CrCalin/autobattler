@@ -8,10 +8,10 @@ if TYPE_CHECKING:
     from .units.unit import Unit
 
 class Resource(Enum):
-    GOLD = 0,
-    WOOD = 1,
-    IRON = 2,
-    GEMS = 3,
+    GOLD = 0
+    WOOD = 1
+    IRON = 2
+    GEMS = 3
 
 STARTING_RESOURCES: dict[Resource, int] = {
     Resource.GOLD: 30,

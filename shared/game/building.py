@@ -67,7 +67,7 @@ class Bank(Building):
         UpgradeId.BANK_INCOME_1: Upgrade("Vault", f"+{_BANK_INCOME_BONUS_1} gold/rnd", {Resource.WOOD: 3}),
         UpgradeId.BANK_INCOME_2: Upgrade("Treasury", f"+{_BANK_INCOME_BONUS_2} gold/rnd", {Resource.WOOD: 5}, prerequisite = UpgradeId.BANK_INCOME_1),
     }
-    DESCRIPTION = "Makes money, trough capitalism.\n+7 gold/round"
+    DESCRIPTION = "Makes money, through capitalism.\n+7 gold/round"
 
     def _apply_upgrade_effect(self, upgrade: UpgradeId) -> None:
         match upgrade:
