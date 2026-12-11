@@ -77,8 +77,8 @@ class CombatPlayback:
             self._unit_sprites[unit] = sprite
             self._sprites.append(sprite)
 
-    def _cell_position(self, cell: tuple[int, int]) -> tuple[float, float]:
-        x, y = cell
+    def _tile_to_position(self, tile: tuple[int, int]) -> tuple[float, float]:
+        x, y = tile
         if self.result.player_index == 1:
             x = BOARD_SIZE_X - 1 - x
         return Board.cell_to_pos(x, y)
@@ -108,14 +108,14 @@ class CombatPlayback:
 
     def _record_unit_hits(self, attacks: list[Attack]) -> None:
         for attacker, target in attacks:
-            start = self._cell_position(attacker.get_board_position())
-            end = self._cell_position(target.get_board_position())
+            start = self._tile_to_position(attacker.get_board_tile())
+            end = self._tile_to_position(target.get_board_tile())
             self._hits.append(Hit(self._ticks, self._unit_sprites[attacker], self._unit_sprites[target], start, end))
 
     def _remove_defeated_sprites(self) -> None:
         for sprite in tuple(self._sprites):
             if not sprite.unit.alive:
-                sprite.position = self._cell_position(sprite.unit.get_board_position())
+                sprite.position = self._tile_to_position(sprite.unit.get_board_tile())
                 self._sprites.remove(sprite)
 
     def _finish_playback(self) -> bool:
@@ -157,11 +157,11 @@ class CombatPlayback:
         running = self._running() and self.castle_hit_started is None
         fraction = clamp(self._elapsed / _TIME_PER_TICK - self._ticks, 0.0, 1.0)
         for sprite in self._sprites:
-            x, y = self._cell_position(sprite.unit.get_board_position())
+            x, y = self._tile_to_position(sprite.unit.get_board_tile())
             movement = sprite.unit.get_movement() if running else None
             if movement is not None:
                 destination, remaining, total = movement
-                target_x, target_y = self._cell_position(destination)
+                target_x, target_y = self._tile_to_position(destination)
                 # A move commits on the tick after its countdown reaches zero, so we're off by one with "total"
                 progress = (total - remaining + fraction) / (total + 1)
                 x += (target_x - x) * progress # linear interpolation,
@@ -195,7 +195,7 @@ class CombatPlayback:
                 break
             if age < _CASTLE_HIT_LIFETIME:
                 alpha = round(255 * math.exp(-age / _CASTLE_HIT_FADE_TIME))
-                start = self._cell_position(attacker.get_board_position())
+                start = self._tile_to_position(attacker.get_board_tile())
                 level_progress = clamp((attacker.level - 1) / (_CASTLE_ARROW_FULL_TINT_LEVEL - 1), 0.0, 1.0)
                 tint = _CASTLE_ARROW_BASE_TINT + (1 - _CASTLE_ARROW_BASE_TINT) * level_progress
                 red, green, blue = (round(255 + (channel - 255) * tint) for channel in team_color)

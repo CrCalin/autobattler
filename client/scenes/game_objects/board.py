@@ -1,6 +1,7 @@
 from arcade import Sprite
 
 from client.constants import GAME_HEIGHT, GAME_WIDTH
+from client.geometry import Position
 from shared.game.constants import BOARD_SIZE_X, BOARD_SIZE_Y
 
 BOARD_WIDTH = 256
@@ -25,9 +26,9 @@ class Board(Sprite):
         self.center_y += (GAME_HEIGHT - self.height) / 2 # Align it to the top of the screen
 
     @staticmethod
-    def cell_to_pos(cell_x: int, cell_y: int) -> tuple[float, float]:
+    def cell_to_pos(cell_x: int, cell_y: int) -> Position:
         """Returns position in game pixels of a given cell."""
-        return (
+        return Position(
             _BOARD_START_X + (cell_x + 0.5) * BOARD_CELLS_SIZE_X,
             _BOARD_START_Y + (cell_y + 0.5) * BOARD_CELLS_SIZE_Y,
         )

@@ -64,7 +64,7 @@ class InMatchState(ClientStateBase):
     @staticmethod
     def _capture_formation(player: PlayerState) -> list[FormationUnit]:
         return [
-            FormationUnit(unit.get_board_position(), unit.unit_type, tuple(unit.upgrades))
+            FormationUnit(unit.get_board_tile(), unit.unit_type, tuple(unit.upgrades))
             for unit in player.units
         ]
 

@@ -16,9 +16,9 @@ class BoardState:
         return self._units[x][y]
 
     def add_unit(self, unit: Unit) -> None:
-        x, y = unit.get_board_position()
+        x, y = unit.get_board_tile()
         self._units[x][y] = unit
     
     def remove_unit(self, unit: Unit) -> None:
-        x, y = unit.get_board_position()
+        x, y = unit.get_board_tile()
         self._units[x][y] = None

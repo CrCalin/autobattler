@@ -1,8 +1,10 @@
 from collections.abc import Iterable
+from typing import NamedTuple
 
 from arcade import LBWH, XYWH, Sprite, SpriteList, Text, color, draw_rect_filled, draw_rect_outline, draw_texture_rect, load_texture
 
 from client.constants import ENEMY_OUTLINE, FRIENDLY_OUTLINE, GAME_HEIGHT, GAME_WIDTH, INACTIVE_AREA_TINT
+from client.geometry import Position
 from client.scenes.game_objects.board import BOARD_CELLS_SIZE_X, BOARD_CELLS_SIZE_Y, BOARD_HEIGHT, BOARD_WIDTH, Board
 from client.scenes.game_objects.units.unit_sprite import UnitHealthBars, UnitSprite
 from shared.game.building import BuildingKind
@@ -11,7 +13,6 @@ from shared.game.units.unit import Unit
 
 _BUILDING_SLOT_SIZE = 40
 _BUILDING_ICON_SIZE = 32
-
 
 class Battlefield:
     def __init__(self, background: SpriteList[Sprite]) -> None:
@@ -142,9 +143,16 @@ class Battlefield:
 
     @staticmethod
     def highlight_unit(unit: Unit) -> None:
-        x, y = Board.cell_to_pos(*unit.get_board_position())
+        x, y = Board.cell_to_pos(*unit.get_board_tile())
         draw_rect_outline(XYWH(x + 2, y + 2, BOARD_CELLS_SIZE_X - 4, BOARD_CELLS_SIZE_Y - 4), color.WHITE)
 
     def highlight_building_slot(self, slot: int) -> None:
         rect = self.building_slots[0][slot]
         draw_rect_outline(XYWH(rect.center_x, rect.center_y, _BUILDING_ICON_SIZE + 2, _BUILDING_ICON_SIZE + 2), color.WHITE)
+
+    def get_slot_position(self, cell: int) -> Position:
+        """Returns the position on the screen of a building slot"""
+        return Position(
+            self.building_slots[0][cell].center_x,
+            self.building_slots[0][cell].center_y
+        )

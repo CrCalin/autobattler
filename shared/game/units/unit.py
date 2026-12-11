@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import IntEnum
 from functools import partial
-from typing import ClassVar, TYPE_CHECKING
+from typing import ClassVar, NamedTuple, TYPE_CHECKING
 
 from ..constants import BOARD_SIZE_X, BOARD_SIZE_Y, COMBAT_TICKS_PER_SECOND
 from ..upgrade import Upgrade, UpgradeId
@@ -14,8 +14,9 @@ if TYPE_CHECKING:
     from ..game_state import GameState
 
 # A board tile, as (x, y).
-type Tile = tuple[int, int]
-
+class Tile(NamedTuple):
+    x: int
+    y: int
 
 class UnitType(IntEnum):
     RANGER = 0
@@ -102,7 +103,8 @@ class Unit:
 
     # State
 
-    def get_board_position(self) -> Tile:
+    def get_board_tile(self) -> Tile:
+        """Returns the cell the unit is in"""
         return self._board_position
 
     @property
@@ -236,13 +238,13 @@ class Unit:
     def _target_tiebreaker(unit: Unit) -> tuple[float, Tile]:
         """Break ties by distance from the middle row, then by tile coordinates."""
         # choose the one closest to the middle of the board on the y axis
-        position = unit.get_board_position()
+        position = unit.get_board_tile()
         distance_from_middle = math.fabs(position[1] - (BOARD_SIZE_Y - 1) / 2)
         return distance_from_middle, position
 
     def _distance_to(self, unit: Unit) -> float:
         # Euclidean distance
-        return math.dist(self._board_position, unit.get_board_position())
+        return math.dist(self._board_position, unit.get_board_tile())
 
     def _in_range(self, unit: Unit) -> bool:
         return self._distance_to(unit) <= self._range
@@ -258,7 +260,7 @@ class Unit:
         if self._target is None or self._in_range(self._target):
             return start
 
-        target = self._target.get_board_position()
+        target = self._target.get_board_tile()
         neighbors = self._empty_neighbors(start, unavailable)
         first_step = self._find_step_into_range(target, neighbors, unavailable)
         if first_step is not None:
@@ -273,7 +275,7 @@ class Unit:
             if unavailable is not None and (nx, ny) in unavailable:
                 continue
             if 0 <= nx < BOARD_SIZE_X and 0 <= ny < BOARD_SIZE_Y and board.unit_at((nx, ny)) is None:
-                neighbors.append((nx, ny))
+                neighbors.append(Tile(nx, ny))
         return neighbors
 
     def _find_step_into_range(

@@ -193,7 +193,7 @@ class GameState:
                 continue
             self._remove_unit(player, unit)
             upkeep -= unit.UPKEEP
-            dismissed.append(unit.get_board_position())
+            dismissed.append(unit.get_board_tile())
         player.resources[Resource.GOLD] = gold - upkeep
 
         return dismissed
@@ -276,7 +276,7 @@ class GameState:
     def _move_priority(contender: MoveContender) -> tuple[int, int, int, float]:
         unit, remaining = contender
         # Higher values win: sooner arrival, higher class priority, higher level, then farther from center.
-        return -remaining, unit.unit_type, unit.level, dist(unit.get_board_position(), _BOARD_CENTER)
+        return -remaining, unit.unit_type, unit.level, dist(unit.get_board_tile(), _BOARD_CENTER)
 
     def _move_winner(self, contenders: list[MoveContender]) -> Unit | None:
         contenders.sort(key=self._move_priority, reverse=True)

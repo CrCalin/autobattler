@@ -10,7 +10,8 @@ from client.scenes.game_objects.match_hud import MatchHUD, PreparationControl
 from client.scenes.game_objects.preparation import Preparation
 from client.scenes.game_objects.shops import ShopItem, Shops, UNAFFORDABLE_SHOP_TINT
 from client.scenes.game_objects.upgrade_panel import UpgradePanel
-from client.scenes.game_objects.units.tooltip import UnitTooltip, BuildingTooltip
+from client.scenes.game_objects.units.tooltip import Tooltip
+from client.scenes.game_objects.board import Board
 from client.ui_helpers import tree_from_dict
 from shared.game.building import BUILDING_TYPES, BuildingKind
 from shared.game.player_action import (
@@ -62,8 +63,7 @@ class GameScene(scenes.Scene):
         self._shops = Shops(self._background, resource_icons)
         self._upgrade_panel = UpgradePanel(self._shops.upgrade_area, resource_icons)
         self._hud = MatchHUD(self._background, self._shops.buy_menu, self._battlefield.side_width, resource_icons)
-        self._unit_tooltip = UnitTooltip()
-        self._building_tooltip = BuildingTooltip()
+        self._tooltip = Tooltip()
 
     # Recording actions
 
@@ -250,7 +250,7 @@ class GameScene(scenes.Scene):
 
         upgrade = unit.available_upgrades()[upgrade_id]
         if self._preparation.player.can_afford(upgrade.cost):
-            if self._record_action(UpgradeUnitAction(unit.get_board_position(), upgrade_id)):
+            if self._record_action(UpgradeUnitAction(unit.get_board_tile(), upgrade_id)):
                 self._select_unit(unit)  # refresh the panel with the next upgrades
         return True
 
@@ -504,11 +504,11 @@ class GameScene(scenes.Scene):
             self._battlefield.draw_sell_overlay()
         elif self._selected_unit is not None:
             self._battlefield.highlight_unit(self._selected_unit)
-            self._unit_tooltip.draw(self._selected_unit)
+            self._tooltip.draw(self._selected_unit.stat_lines(), Board.cell_to_pos(*self._selected_unit.get_board_tile()))
         elif self._selected_building_slot is not None:
             self._battlefield.highlight_building_slot(self._selected_building_slot)
             building = self._preparation.player.buildings[self._selected_building_slot]
-            self._building_tooltip.draw(self._battlefield, self._selected_building_slot, building)
+            self._tooltip.draw(building.stat_lines(), self._battlefield.get_slot_position(self._selected_building_slot))
 
     def _draw_preparation_controls(self, player: PlayerState) -> None:
         editing = not self._ready_pending and not player.ready
