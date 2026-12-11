@@ -24,11 +24,14 @@ from shared.game.units import UNIT_TYPES
 from shared.game.units.unit import Unit, UnitType
 from shared.network import DisconnectEvent, Event, ReadyEvent, ReadyResultEvent, RoundOutcome, RoundResultEvent
 
-_UNIT_HOTKEYS = {
+_SHOP_HOTKEYS = {
     key.KEY_1: UnitType.FIGHTER, key.NUM_1: UnitType.FIGHTER,
     key.KEY_2: UnitType.TANK, key.NUM_2: UnitType.TANK,
     key.KEY_3: UnitType.MAGE, key.NUM_3: UnitType.MAGE,
     key.KEY_4: UnitType.RANGER, key.NUM_4: UnitType.RANGER,
+    key.KEY_5: BuildingKind.BANK, key.NUM_5: BuildingKind.BANK,
+    key.KEY_6: BuildingKind.MINE, key.NUM_6: BuildingKind.MINE,
+    key.KEY_7: BuildingKind.MILL, key.NUM_7: BuildingKind.MILL,
 }
 
 def _readable(name: str) -> str:
@@ -174,8 +177,8 @@ class GameScene(scenes.Scene):
                 self._toggle_selling()
             case key.ENTER | key.NUM_ENTER if self._is_online():
                 self._submit_ready()
-            case _ if symbol in _UNIT_HOTKEYS:
-                self._select_shop_item(_UNIT_HOTKEYS[symbol])
+            case _ if symbol in _SHOP_HOTKEYS:
+                self._select_shop_item(_SHOP_HOTKEYS[symbol])
 
     def on_mouse_press(self, x: int, y: int, button: int, modifiers: int) -> None:
         if not self._can_edit():
