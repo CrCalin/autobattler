@@ -1,4 +1,4 @@
-debug: bool = True
+debug: bool = False
 
 
 def px_to_pt(px: float) -> float:

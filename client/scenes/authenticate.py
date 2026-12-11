@@ -118,7 +118,7 @@ class AuthenticateScene(scenes.Scene):
 
     # Debug
 
-    def on_key_press(self, symbol: int, modifiers: int) -> None: # TODO: REMOVE THIS IN FINAL BUILD
+    def on_key_press(self, symbol: int, modifiers: int) -> None:
         if debug and symbol == arcade.key.SPACE and not self._username_input.text:
             self._game.username = None
             self._game.set_scene(scenes.GameScene())

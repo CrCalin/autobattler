@@ -22,9 +22,6 @@ class AuthenticateResponseEvent(EventBase):
 
     response: Response
 
-class MessageEvent(EventBase): # For debuging only, TODO: remove in final build
-    message: str
-
 # NOTE: You almost always want to handle this event when polling in the client (aka call the default handler)
 class DisconnectEvent(EventBase):
     pass
@@ -91,6 +88,6 @@ class RoundResultEvent(EventBase):
 
 
 type Event = (
-    AuthenticateEvent | AuthenticateResponseEvent | MessageEvent | DisconnectEvent | JoinQueueEvent | 
+    AuthenticateEvent | AuthenticateResponseEvent | DisconnectEvent | JoinQueueEvent | 
     LeaveQueueEvent | MatchMadeEvent | ReadyEvent | ReadyResultEvent | RoundResultEvent
 )

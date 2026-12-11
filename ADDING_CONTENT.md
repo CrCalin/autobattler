@@ -1,36 +1,35 @@
-# Adding game content
+## TODO: Unify units and buildings
 
-The content lives in `shared/game` so the client the server can both read them.
+Units and buildings genuinely differ in where they live (a unit stands on a `Tile`, can be mirrored and moves; a building sits in a numbered slot) and what they do (fight vs. produce resources). Keep those differences. The items below are the same logic written twice, which should be shared. Items 1 to 3 belong together and change no game behaviour: check them with the combat hash test. Item 4 changes prices, so it should be its own step.
 
-## Unit classes
+1. **Share the upgrade system.** [`Unit`](./shared/game/units/unit.py) and [`Building`](./shared/game/building.py) both define the same `upgrades` list, `level`, `available_upgrades()`, `apply_upgrades()` and `_apply_upgrade_effect()`. Move them into a parent class (for example `Upgradable` in [`upgrade.py`](./shared/game/upgrade.py)) that both inherit from, so each subclass only writes its own `_apply_upgrade_effect`.
+2. **Share buying upgrades in [`GameState`](./shared/game/game_state.py).** `_upgrade_unit` and `_upgrade_building` are almost identical, and "subtract each resource in the cost" is repeated in several places. Replace them with one `_buy_upgrade(player, thing, upgrade_id)` and a small `_pay(player, cost)` helper.
+3. **Make the network snapshots symmetrical.** [`FormationBuilding`](./shared/network.py) has `to_building()`, but units are still rebuilt by hand in [`Preparation`](./client/scenes/game_objects/preparation.py) and [`CombatPlayback`](./client/scenes/combat_playback.py). Give `FormationUnit` a matching `to_unit(tile, game_state)`, and add `from_unit()` / `from_building()` for the [server](./server/client_states/in_match.py) side, so capturing and restoring read the same for both.
+4. **Give units a resource cost dict like buildings.** Units cost a bare `COST` in gold, while buildings use `{Resource: amount}`. That is why the shop, `can_buy` and selling each need two versions. Switching units to a cost dict removes those special cases, but touches the shop, balance and server validation.
 
-1. Use the matching `UnitType` in [`unit.py`](./shared/game/units/unit.py). When units would arrive at a tile at the same time, the higher numeric class value wins. The current order is Tank > Fighter > Mage > Ranger.
-2. Make a `Unit` subclass in [`shared/game/units`](./shared/game/units/README.md). Use [`Fighter`](./shared/game/units/fighter.py) as a template. Set the instance stats before calling `super().__init__()` because it initializes current health from max health. Move and attack speeds are countdowns in ticks, so lower values are faster.
-3. Register the class in `UNIT_TYPES` in [`units/__init__.py`](./shared/game/units/__init__.py). The shop and the server both use that mapping.
-4. The sprite should already exist in [`client/assets`](./client/assets/README.md) with the lowercased enum name, like `fighter.png`. [`UnitSprite`](./client/scenes/game_objects/units/unit_sprite.py) loads it by name.
+## TODO: Bugs and cleanup
 
-## Unit upgrades
+Small, not exciting, but worth doing before the project is handed in.
 
-1. Add an `UpgradeId` in [`upgrade.py`](./shared/game/upgrade.py). Add its `Upgrade` entry to the class's `UPGRADES` dict. The panel displays its name, effects, and cost. The prerequisite controls when it appears.
-2. Set `prerequisite` to the previous upgrade's ID. The first upgrade uses `None`. At a fork, give both choices the same prerequisite. The unit exposes only the successors of its last purchase, so choosing a branch locks out its sibling. Currently, the UI is only built to handle 2 upgrades, so don't add more than that.
-3. Apply the effect in the class's `_apply_upgrade_effect()`. See the example in [`fighter.py`](./shared/game/units/fighter.py) for a stat change. For an ability, wire it into the relevant functions, or override any functions which need overriding. Remembar to make combat choices deterministic so the playback hashes agree.
-4. Use a cost dict such as `{Resource.WOOD: 2}`. For a future gem-only final upgrade, the entire cost is `{Resource.GEMS: 1}`. The [upgrade panel](./client/scenes/game_objects/upgrade_panel.py) reads costs and descriptions from the entry and has room for two choices side by side.
+1. **A player who disconnects mid-match leaves their opponent stuck.** [`ServerState.remove_client`](./server/server_state.py) only removes the leaving player's own lobby entry and never tells the opponent, whose next Ready then waits for a player who is gone. When a player in a lobby disconnects, end the match with [`finish_match`](./server/server_state.py) and send the opponent a win (or an "opponent left" message). Test it by closing one client mid-round in `run_demo.bat`.
+2. **Mutable state defined on the class.** `_clients`, `_matchmaking_queue` and `_lobbies` in [`ServerState`](./server/server_state.py), and `_queueing` in [`MainMenuScene`](./client/scenes/main_menu.py), are created on the class instead of in `__init__`, so every instance would share them. Move them into `__init__` (or `_init_game` for scenes). Also remove the two unused imports in `server_state.py`.
+3. **Clean up [`main_menu.py`](./client/scenes/main_menu.py)** like `authenticate.py`: the `match` with only `case _:`, the repeated block for joining and leaving the queue, and the import order.
+4. **Balance.** At equal gold, Fighters still beat Tanks, the Fighter upgrades are very strong, and the Mage is only good against Tanks. Tune the numbers in the unit files and re-run fights to compare.
 
-[`GameState`](./shared/game/game_state.py) checks the selected unit, path, and cost for each `UpgradeUnitAction`. [`FormationUnit`](./shared/network.py) carries the type and ordered upgrade IDs, which the clients replay to rebuild the stats for combat and the next preparation phase.
+## TODO: Fun ideas
 
-## Buildings
+### Visuals (client only, so they can't cause a desync)
 
-1. Add a `Building` subclass in [`building.py`](./shared/game/building.py) with its `KIND`, construction `COST`, and `RESOURCE_INCOME` per round. Use [`Bank`](./shared/game/building.py) as the example. Lumber Mill and Mine already have enum values and shop slots. Consider splitting into multiple files if [`building.py`](./shared/game/building.py) gets too big.
-2. Register the class in `BUILDING_TYPES`. This enables purchase validation, prices, and affordability in the shop.
-3. Load the sprite in the building texture mapping in [`battlefield.py`](./client/scenes/game_objects/battlefield.py).
+1. **Floating damage numbers.** When a hit lands in the fight replay, show the damage (for example "-7") floating up from the target and fading out. [`CombatPlayback`](./client/scenes/combat_playback.py) already records every hit with its position and tick in `Hit`, and fades hit effects with `math.exp`. Good first one.
+2. **Flying projectiles.** Rangers and Mages use the same instant arrow line as melee units. Draw a small arrow or fireball that travels from the attacker to the target over the hit's lifetime, using the same linear interpolation that slides units between tiles in `_position_unit_sprites`.
+3. **Screen shake when a castle is hit.** Offset the camera by a small random amount that shrinks to zero over about half a second when the castle hit animation plays. A few lines in [`GameScene`](./client/scenes/game.py).
+4. **Sound effects.** Use `arcade.load_sound` and `arcade.play_sound` for hits, arrows, buying (a coin sound) and the Victory/Defeat screen. Free sound packs: kenney.nl, freesound.org. Put the files in `client/assets/`.
 
-[`PlayerState`](./shared/game/player_state.py) adds building production to base income. [`GameState`](./shared/game/game_state.py) applies it at round settlement and refunds the original construction cost when the building is sold.
+### Upgrade paths (shared game rules: check them with the combat hash test, and re-check balance)
 
-## Building upgrades
+Each of these is a new branch in an existing unit's or building's upgrade tree, not a new unit or building. Add the IDs to [`UpgradeId`](./shared/game/upgrade.py), the `Upgrade` entries to the class's `UPGRADES`, and the effect in its `_apply_upgrade_effect` (plus any new behaviour it needs in [`Unit`](./shared/game/units/unit.py)).
 
-Building upgrades still need their action handling, UI, and round sync. `UpgradeBuildingAction` is currently a placeholder in [`player_action.py`](./shared/game/player_action.py).
-
-1. Give buildings their own purchased upgrade IDs and derive their level from the number bought plus one. Reuse `Upgrade` for costs, descriptions, and prerequisites. Keep the effects on the instance. For production upgrades, have `PlayerState.resource_income()` read each building's effective income, while `COST` remains the construction price used for selling.
-2. Give `UpgradeBuildingAction` a slot and an `UpgradeId`, and handle it in [`GameState.apply_player_action()`](./shared/game/game_state.py). Check the slot, the building, the available upgrade, and the player's resources before applying the effect and charging the cost. This puts the action on the same path for local preview, undo, and server validation.
-3. In [`GameScene`](./client/scenes/game.py), select an occupied friendly building slot and pass its upgrades to the existing `UpgradePanel`. Queue an `UpgradeBuildingAction` when the player buys one. Pass the building level to [`Battlefield`](./client/scenes/game_objects/battlefield.py) in place of its placeholder `1`.
-4. Extend [`RoundResultEvent.buildings`](./shared/network.py) to carry the kind and ordered upgrade IDs for each occupied slot. Fill that snapshot on the [server](./server/client_states/in_match.py) and rebuild the buildings and their upgrades in [`Preparation`](./client/scenes/game_objects/preparation.py). The opponent preview should show the same levels from the last round.
+5. **Healing branch (for example on the Tank or Mage).** Instead of (or as well as) attacking, the unit restores health to the most injured ally in range. Needs a new kind of action or an extra step when the unit attacks, a way to pick the ally (like `_find_target`, but over the unit's own side), and a cap so health never goes above `_max_health`.
+6. **Backline-targeting branch (for example "Sniper" on the Ranger, or "Flank" on the Fighter).** The unit ignores the closest enemy and goes for the one farthest back. This changes the key used in `_find_target`, so the upgrade needs a flag the targeting code can check.
+7. **Splash damage branch on the Mage.** The Mage's attack also damages enemies next to the target, so it finally has an answer to groups of Fighters. Apply the extra hits in the same tick as the main hit, in a fixed order, so the fight stays deterministic.
+8. **Recruitment branch on a building (for example on the Bank).** A building upgrade that helps your army instead of producing resources: units cost less gold, or one free basic unit is placed on an empty tile of your side each round. The cheaper-units version is easier; the free-unit version needs a deterministic rule for which tile it uses.

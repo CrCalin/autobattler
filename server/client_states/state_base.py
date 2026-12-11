@@ -1,7 +1,7 @@
 from server.client_info import ClientInfo
 from server.network import GameConnection
 from server.server_state import ServerState
-from shared.network import Event, AuthenticateEvent, AuthenticateResponseEvent, MessageEvent, DisconnectEvent
+from shared.network import Event, AuthenticateEvent, AuthenticateResponseEvent, DisconnectEvent
 
 class ClientStateBase:
     def handle_server(self, client_info: ClientInfo) -> ClientStateBase:
@@ -24,9 +24,6 @@ class ClientStateBase:
                     await conn.send(AuthenticateResponseEvent(AuthenticateResponseEvent.Response.ALREADY_AUTHENTICATED))
                 else:
                     warn_unhandled_event(event)
-            case MessageEvent(message):
-                if client_info.username is not None:
-                    print(f"Received message from {client_info.username}: {message}")
             case DisconnectEvent():
                 server_state.remove_client(client_info)
             case _:

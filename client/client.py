@@ -5,8 +5,7 @@ from websockets.sync.client import connect
 from client.constants import GAME_HEIGHT, GAME_WIDTH, WINDOW_HEIGHT, WINDOW_WIDTH
 from client.network import GameConnection
 from client import scenes
-from shared.network import Event, MessageEvent, DisconnectEvent
-import shared.utils
+from shared.network import Event, DisconnectEvent
 from queue import Queue
 from client.client_event import ClientEvent
 
@@ -70,9 +69,6 @@ class GameWindow(arcade.Window):
 
     def default_network_event_handler(self, event: Event) -> None:
         match event:
-            case MessageEvent(message):
-                if shared.utils.debug:
-                    print(message)
             case DisconnectEvent():
                 self.conn = None
                 self.attempt_reconnection()
