@@ -1,7 +1,7 @@
 from msgspec import Struct
 from enum import Enum
 
-from shared.game.building import BuildingKind
+from shared.game.building import Building, BuildingKind, BUILDING_TYPES
 from shared.game.geometry import Tile
 from shared.game.player_action import ActionRejection, PreparationAction
 from shared.game.units.unit import UnitType
@@ -60,6 +60,15 @@ class FormationUnit(Struct):
     unit_type: UnitType
     upgrades: tuple[UpgradeId, ...] = ()
 
+class FormationBuilding(Struct):
+    building_kind: BuildingKind
+    upgrades: tuple[UpgradeId, ...] = ()
+
+    def to_building(self) -> Building:
+        """Rebuild the real building, with its upgrades, from what the server sent."""
+        building = BUILDING_TYPES[self.building_kind]()
+        building.apply_upgrades(self.upgrades)
+        return building
 
 # Dismissed tiles in server board coordinates, for player 0 then player 1.
 type DismissedUnits = tuple[list[Tile], list[Tile]]
@@ -71,8 +80,8 @@ class RoundResultEvent(EventBase):
     # Player 0's units, then player 1's units, in server board coordinates.
     formations: tuple[list[FormationUnit], list[FormationUnit]]
     resources: dict[str, int] # Resource names and amounts for the receiving player.
-    # Building kinds by slot for player 0, then player 1.
-    buildings: tuple[dict[int, BuildingKind], dict[int, BuildingKind]]
+    # Player 0's buildings, then player 1's buildings, grouped by slots.
+    buildings: tuple[dict[int, FormationBuilding], dict[int, FormationBuilding]]
     player_index: int
     tick_hashes: list[bytes]
     castle_damage: int # Damage dealt to the losing castle, or zero on a draw.

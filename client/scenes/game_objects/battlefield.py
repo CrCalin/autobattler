@@ -5,7 +5,7 @@ from arcade import LBWH, XYWH, Sprite, SpriteList, Text, color, draw_rect_filled
 from client.constants import ENEMY_OUTLINE, FRIENDLY_OUTLINE, GAME_HEIGHT, GAME_WIDTH, INACTIVE_AREA_TINT
 from client.scenes.game_objects.board import BOARD_HEIGHT, BOARD_WIDTH, TILE_HEIGHT, TILE_WIDTH, Board
 from client.scenes.game_objects.units.unit_sprite import UnitHealthBars, UnitSprite
-from shared.game.building import BuildingKind
+from shared.game.building import Building, BuildingKind
 from shared.game.constants import BOARD_SIZE_X, BOARD_SIZE_Y, BUILDING_COLUMNS, BUILDING_ROWS
 from shared.game.geometry import Position, Tile
 from shared.game.units.unit import Unit
@@ -31,7 +31,6 @@ class Battlefield:
             BuildingKind.BANK: load_texture("client/assets/bank.png"),
             BuildingKind.MILL: load_texture("client/assets/mill.png"),
             BuildingKind.MINE: load_texture("client/assets/mine.png")}
-        # TODO: Show the building's actual level once building upgrades exist.
         self._building_level_label = Text("1", 0, 0, font_name="Tiny5", font_size=6, anchor_x="right", anchor_y="bottom")
 
     def _init_building_slots(self, grid_margin: int, grid_bottom: float) -> None:
@@ -103,16 +102,17 @@ class Battlefield:
         self._health_bars.draw(self._unit_sprites, default_color=FRIENDLY_OUTLINE)
         self._health_bars.draw(self._enemy_unit_sprites, default_color=ENEMY_OUTLINE)
 
-    def draw_buildings(self, friendly: dict[int, BuildingKind], enemy: dict[int, BuildingKind]) -> None:
+    def draw_buildings(self, friendly: dict[int, Building], enemy: dict[int, Building]) -> None:
         for slots, buildings in zip(self.building_slots, (friendly, enemy)):
-            for index, kind in buildings.items():
-                texture = self._building_textures.get(kind)
+            for index, building in buildings.items():
+                texture = self._building_textures.get(building.KIND)
                 if texture is not None:
                     slot = slots[index]
                     rect = XYWH(slot.center_x, slot.center_y, _BUILDING_ICON_SIZE, _BUILDING_ICON_SIZE)
                     draw_texture_rect(texture, rect, pixelated=True)
                     self._building_level_label.x = slot.right - 1
                     self._building_level_label.y = slot.bottom + 1
+                    self._building_level_label.text = str(building.level)
                     self._building_level_label.draw()
 
     def draw_opponent_preview_overlay(self) -> None:

@@ -59,13 +59,13 @@ class Preparation:
 
         player.castle_health = result.castle_health
         enemy.castle_health = result.enemy_castle_health
-        player.buildings = {slot: BUILDING_TYPES[kind]() for slot, kind in result.buildings[result.player_index].items()}
-        enemy.buildings = {slot: BUILDING_TYPES[kind]() for slot, kind in result.buildings[1 - result.player_index].items()}
 
         for resource, amount in result.resources.items():
             player.resources[Resource[resource]] = amount
         self._restore_formation(player, result.player_index, result)
         self._restore_formation(enemy, 1 - result.player_index, result)
+        self._restore_buildings(player, result.player_index, result)
+        self._restore_buildings(enemy, 1 - result.player_index, result)
 
     def _restore_formation(self, player: PlayerState, server_index: int, result: RoundResultEvent) -> None:
         for entry in result.formations[server_index]:
@@ -75,3 +75,7 @@ class Preparation:
             unit = UNIT_TYPES[entry.unit_type](tile, self._state)
             unit.apply_upgrades(entry.upgrades)
             self._state.add_unit(player, unit)
+
+    def _restore_buildings(self, player: PlayerState, server_index: int, result: RoundResultEvent) -> None:
+        for slot, entry in result.buildings[server_index].items():
+            player.buildings[slot] = entry.to_building()

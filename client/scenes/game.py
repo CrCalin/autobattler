@@ -478,12 +478,12 @@ class GameScene(scenes.Scene):
     def _draw_buildings(self) -> None:
         if self._playback is None:
             state = self._preparation.state
-            friendly = state.player(0).building_kinds
-            enemy = state.player(1).building_kinds
+            friendly = state.player(0).buildings
+            enemy = state.player(1).buildings
         else:
             result = self._playback.result
-            friendly = result.buildings[result.player_index]
-            enemy = result.buildings[1 - result.player_index]
+            friendly = self._playback.buildings[result.player_index]
+            enemy = self._playback.buildings[1 - result.player_index]
         self._battlefield.draw_buildings(friendly, enemy)
 
     def _draw_units(self) -> None:

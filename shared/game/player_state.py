@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING
 from .constants import CASTLE_MAX_HEALTH
 
 if TYPE_CHECKING:
-    from .building import Building, BuildingKind
+    from .building import Building
     from .units.unit import Unit
 
 class Resource(Enum):
@@ -39,10 +39,6 @@ class PlayerState:
 
     def can_afford(self, cost: dict[Resource, int]) -> bool:
         return all(self.resources[resource] >= amount for resource, amount in cost.items())
-
-    @property
-    def building_kinds(self) -> dict[int, BuildingKind]:
-        return {slot: building.KIND for slot, building in self.buildings.items()}
 
     def resource_income(self, resource: Resource) -> int:
         building_income = sum(building.income.get(resource, 0) for building in self.buildings.values())

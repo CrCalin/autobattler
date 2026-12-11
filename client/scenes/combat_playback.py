@@ -64,8 +64,13 @@ class CombatPlayback:
         self.castle_hit_started: float | None = None
         self._castle_attackers: list[Unit] = []
 
+        # Load only once at the start of a round
         for index, formation in enumerate(result.formations):
             self._load_formation(index, formation)
+        self.buildings = tuple(
+            {slot: entry.to_building() for slot, entry in side.items()}
+            for side in result.buildings
+        )
 
     def _load_formation(self, player_index: int, formation: list[FormationUnit]) -> None:
         player = self._game_state.player(player_index)
