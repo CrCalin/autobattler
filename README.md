@@ -45,17 +45,12 @@ If installing Arcade fails on Windows, it may need the Microsoft Visual C++ Buil
 python3.14 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
+./run_demo.sh
 ```
 
-Then start the server and two clients, each in its own terminal (with the environment activated):
+`run_demo.sh` starts one server and two clients.
 
-```
-python main.py server
-python main.py client
-python main.py client
-```
-
-The server runs on `localhost:8765`, so both clients must be on the same computer as the server.
+The server runs on `localhost:8765` by default, so both clients must be on the same computer as the server.
 
 ## How to play
 
