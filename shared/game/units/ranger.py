@@ -15,7 +15,7 @@ _RANGE_BONUS_2 = 1
 
 class Ranger(Unit):
     unit_type = UnitType.RANGER
-    COST = 10 # initial cost, in gold
+    COST = {Resource.GOLD: 10} # initial cost
     UPKEEP = 2 # per turn, in gold
     DESCRIPTION = "Fast archer with long range. Weak arrows bounce off armor."
     UPGRADES = {

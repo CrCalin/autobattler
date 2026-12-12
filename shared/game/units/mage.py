@@ -15,7 +15,7 @@ _ATTACK_SPEED_BONUS_HASTE_2 = 0.75
 
 class Mage(Unit):
     unit_type = UnitType.MAGE
-    COST = 12 # initial cost, in gold
+    COST = {Resource.GOLD: 12} # initial cost
     UPKEEP = 3 # per turn, in gold
     DESCRIPTION = "Fragile caster. Slow, heavy hits that pierce armor."
     UPGRADES = {

@@ -11,7 +11,6 @@ class ActionRejection(Enum):
     UNAVAILABLE = "Action unavailable"
     OUTSIDE_TERRITORY = "Tile outside your territory"
     TILE_OCCUPIED = "Tile is occupied"
-    NOT_ENOUGH_GOLD = "Not enough gold"
     NO_UNIT_TO_SELL = "No unit to sell"
     NO_UNIT_TO_UPGRADE = "No unit to upgrade"
     UPGRADE_UNAVAILABLE = "Upgrade unavailable"

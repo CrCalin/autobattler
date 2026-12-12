@@ -7,6 +7,7 @@ from typing import ClassVar, TYPE_CHECKING
 
 from ..constants import BOARD_SIZE_X, BOARD_SIZE_Y, COMBAT_TICKS_PER_SECOND
 from ..geometry import Tile
+from ..player_state import Resource
 from ..upgrade import Upgradable
 from .actions import UnitAction
 
@@ -41,7 +42,7 @@ _IDLE = _Action(UnitAction.IDLE)
 class Unit(Upgradable):
     unit_type: ClassVar[UnitType]
     DESCRIPTION: ClassVar[str] = ""
-    COST: ClassVar[int] # initial cost, in gold
+    COST: ClassVar[dict[Resource, int]] # initial cost
     UPKEEP: ClassVar[int] # per turn, in gold
 
     # Stats, set by each subclass before calling super().__init__()

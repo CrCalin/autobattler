@@ -87,11 +87,10 @@ class GameState:
             return ActionRejection.UNAVAILABLE
         if self._board.unit_at(tile) is not None:
             return ActionRejection.TILE_OCCUPIED
-        if not self.can_buy(player, unit_class):
-            return ActionRejection.NOT_ENOUGH_GOLD
-        new_unit = unit_class(tile, self)
-        player.resources[Resource.GOLD] -= new_unit.COST
-        self.add_unit(player, new_unit)
+        if not player.can_afford(unit_class.COST):
+            return ActionRejection.NOT_ENOUGH_RESOURCES
+        self._pay(player, unit_class.COST)
+        self.add_unit(player, unit_class(tile, self))
         return None
 
     def _upgrade_unit(self, player: PlayerState, unit: Unit | None, upgrade_id: UpgradeId) -> ActionRejection | None:
@@ -138,14 +137,18 @@ class GameState:
         for resource, amount in cost.items():
             player.resources[resource] -= amount
 
+    @staticmethod
+    def _refund(player: PlayerState, cost: dict[Resource, int]) -> None:
+        for resource, amount in cost.items():
+            player.resources[resource] += amount
+
     def _sell_building(self, player: PlayerState, slot: int) -> ActionRejection | None:
         if not 0 <= slot < BUILDING_COLUMNS * BUILDING_ROWS:
             return ActionRejection.INVALID_BUILDING_SLOT
         building = player.buildings.pop(slot, None)
         if building is None:
             return ActionRejection.NO_BUILDING_TO_SELL
-        for resource, amount in building.COST.items():
-            player.resources[resource] += amount
+        self._refund(player, building.COST)
         return None
 
     def replay_player_actions(
@@ -165,13 +168,10 @@ class GameState:
         player.units.remove(unit)
         self._board.remove_unit(unit)
 
-    def can_buy(self, player: PlayerState, unit: Unit | type[Unit]) -> bool:
-        return player.resources[Resource.GOLD] >= unit.COST
-
     def _sell_unit(self, player: PlayerState, unit: Unit) -> bool:
         if unit in player.units:
             self._remove_unit(player, unit)
-            player.resources[Resource.GOLD] += unit.COST
+            self._refund(player, unit.COST)
             return True
         
         return False

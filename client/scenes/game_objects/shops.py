@@ -4,13 +4,12 @@ from arcade import LBWH, Sprite, SpriteList, Text, Texture, color, draw_rect_fil
 from arcade.types import Rect
 
 from client.constants import GAME_WIDTH, GOLD_COLOR
-from shared.game.building import BUILDING_TYPES, BuildingKind
+from shared.game.building import BUILDING_TYPES, Building, BuildingKind
 from shared.game.game_state import GameState
 from shared.game.geometry import Position
 from shared.game.player_action import ActionRejection
 from shared.game.player_state import Resource
-from shared.game.units import UNIT_TYPES
-from shared.game.units.unit import UnitType
+from shared.game.units import UNIT_TYPES, Unit, UnitType
 
 UNAFFORDABLE_SHOP_TINT = (32, 32, 32, 150)
 _SLOT_SIZE = 18
@@ -82,39 +81,33 @@ class Shops:
         return None
 
     @staticmethod
-    def rejection_for(item: ShopItem, state: GameState) -> ActionRejection | None:
-        """Why the player can't buy this item right now, or None if they can."""
-        player = state.player(0)
+    def _class_of(item: ShopItem) -> type[Unit] | type[Building] | None:
+        """The class behind a shop item, or None for items that aren't in the game yet."""
         if isinstance(item, BuildingKind):
-            building_class = BUILDING_TYPES.get(item)
-            if building_class is None:
-                return ActionRejection.UNAVAILABLE
-            if not player.can_afford(building_class.COST):
-                return ActionRejection.NOT_ENOUGH_RESOURCES
-        else:
-            unit_class = UNIT_TYPES.get(item)
-            if unit_class is None:
-                return ActionRejection.UNAVAILABLE
-            if not state.can_buy(player, unit_class):
-                return ActionRejection.NOT_ENOUGH_GOLD
+            return BUILDING_TYPES.get(item)
+        return UNIT_TYPES.get(item)
+
+    def rejection_for(self, item: ShopItem, state: GameState) -> ActionRejection | None:
+        """Why the player can't buy this item right now, or None if they can."""
+        item_class = self._class_of(item)
+        if item_class is None:
+            return ActionRejection.UNAVAILABLE
+        if not state.player(0).can_afford(item_class.COST):
+            return ActionRejection.NOT_ENOUGH_RESOURCES
         return None
 
-    @staticmethod
-    def _price_lines(item: ShopItem) -> list[PriceLine]:
+    def _price_lines(self, item: ShopItem) -> list[PriceLine]:
         """What to show next to the slot. Empty for items that aren't in the game yet."""
-        if isinstance(item, BuildingKind):
-            building_class = BUILDING_TYPES.get(item)
-            if building_class is None:
-                return []
-            return [(resource, f"{amount}") for resource, amount in building_class.COST.items()]
-
-        unit_class = UNIT_TYPES.get(item)
-        if unit_class is None:
+        item_class = self._class_of(item)
+        if item_class is None:
             return []
-        return [
-            (Resource.GOLD, f"${unit_class.COST}"),
-            (Resource.GOLD, f"${unit_class.UPKEEP}/rnd"),
+        lines = [
+            (resource, f"${amount}" if resource is Resource.GOLD else f"{amount}")
+            for resource, amount in item_class.COST.items()
         ]
+        if issubclass(item_class, Unit):
+            lines.append((Resource.GOLD, f"${item_class.UPKEEP}/rnd"))
+        return lines
 
     def draw(self, state: GameState) -> None:
         """Draw every slot's price, and dim the ones the player can't buy."""

@@ -1,9 +1,3 @@
-## TODO: Unify units and buildings
-
-Units and buildings genuinely differ in where they live (a unit stands on a `Tile`, can be mirrored and moves; a building sits in a numbered slot) and what they do (fight vs. produce resources). Keep those differences. The item below is the same logic written twice, which should be shared.
-
-1. **Give units a resource cost dict like buildings.** Units cost a bare `COST` in gold, while buildings use `{Resource: amount}`. That is why the shop, `can_buy` and selling each need two versions. Switching units to a cost dict removes those special cases, but touches the shop, balance and server validation.
-
 ## TODO: Bugs and cleanup
 
 Small, not exciting, but worth doing before the project is handed in.

@@ -13,7 +13,7 @@ _DAMAGE_BONUS_DEFENSE_MELTER = 10
 
 class Fighter(Unit):
     unit_type = UnitType.FIGHTER
-    COST = 10 # initial cost, in gold
+    COST = {Resource.GOLD: 10} # initial cost
     UPKEEP = 2 # per turn, in gold
     DESCRIPTION = "Basic footsoldier, decent at everything."
     UPGRADES = {
