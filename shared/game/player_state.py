@@ -44,6 +44,10 @@ class PlayerState:
         building_income = sum(building.income.get(resource, 0) for building in self.buildings.values())
         return BASE_RESOURCE_INCOME[resource] + building_income
 
+    def unit_upkeep(self, unit: Unit | type[Unit]) -> int:
+        discount = sum(building.upkeep_discount for building in self.buildings.values())
+        return max(unit.BASE_UPKEEP - discount, 1)
+
     @property
     def gold_upkeep(self) -> int:
-        return sum(unit.UPKEEP for unit in self.units)
+        return sum(self.unit_upkeep(unit) for unit in self.units)

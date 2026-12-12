@@ -5,7 +5,7 @@
 A two-player online strategy game. Each round, both players secretly spend their resources on units, buildings and upgrades. Then the armies fight automatically, and the losing castle takes damage equal to the total level of the surviving enemy units. The first castle to reach 0 HP loses.
 
 - **4 units:** Fighter, Tank, Mage and Ranger, each with its own upgrade paths.
-- **3 buildings:** Bank (gold), Lumber Mill (wood) and Mine (iron), each with two upgrades.
+- **3 buildings:** Bank (gold), Lumber Mill (wood) and Mine (iron), each with its own upgrades.
 - **Economy:** income every round, and an upkeep cost for every unit. Units you can't pay for are dismissed.
 
 | Preparation | Combat |
@@ -107,7 +107,7 @@ Built the foundation of the game:
 Expanded the content and the interface, then refactored and fixed the code:
 
 - **Units:** the Tank, Mage and Ranger, their upgrade paths (including the Ranger's Sniper, which shoots the farthest enemy instead of the closest, and the Mage's area of effect damage), and more upgrades for the Fighter.
-- **Buildings:** the Lumber Mill and the Mine, and upgrades for all the buildings, which are kept from one round to the next.
+- **Buildings:** the Lumber Mill and the Mine, and upgrades for all the buildings (including the Bank's Barracks, which lowers the upkeep of every unit), which are kept from one round to the next.
 - **Interface:** tooltips with stats and descriptions, the resource and round display, shop prices with icons, and highlighted tiles when placing something.
 - **Controls:** keyboard shortcuts, the keybinds menu, and deselecting by clicking or pressing the key again.
 - **Combat visuals:** floating damage numbers, mirrored enemy sprites, flying arrows and fireballs and melee attack animations.

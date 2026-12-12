@@ -190,10 +190,10 @@ class GameState:
         for unit in reversed(player.units.copy()):
             if upkeep <= gold:
                 break
-            if unit.UPKEEP == 0:
+            if player.unit_upkeep(unit) == 0:
                 continue
             self._remove_unit(player, unit)
-            upkeep -= unit.UPKEEP
+            upkeep -= player.unit_upkeep(unit)
             dismissed.append(unit.get_board_tile())
         player.resources[Resource.GOLD] = gold - upkeep
 

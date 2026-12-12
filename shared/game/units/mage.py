@@ -23,7 +23,7 @@ class SplashTarget(NamedTuple):
 class Mage(Unit):
     unit_type = UnitType.MAGE
     COST = {Resource.GOLD: 12} # initial cost
-    UPKEEP = 3 # per turn, in gold
+    BASE_UPKEEP = 3 # per turn, in gold
     DESCRIPTION = "Fragile caster. Slow, heavy hits that pierce armor."
     UPGRADES = {
         UpgradeId.MAGE_POWER_1: Upgrade("Arcane Power", f"+{_DAMAGE_BONUS_POWER_1} dmg", {Resource.IRON: 1}),

@@ -8,7 +8,7 @@ from shared.game.building import BUILDING_TYPES, Building, BuildingKind
 from shared.game.game_state import GameState
 from shared.game.geometry import Position
 from shared.game.player_action import ActionRejection
-from shared.game.player_state import Resource
+from shared.game.player_state import PlayerState, Resource
 from shared.game.units import UNIT_TYPES, Unit, UnitType
 
 UNAFFORDABLE_SHOP_TINT = (32, 32, 32, 150)
@@ -96,7 +96,7 @@ class Shops:
             return ActionRejection.NOT_ENOUGH_RESOURCES
         return None
 
-    def _price_lines(self, item: ShopItem) -> list[PriceLine]:
+    def _price_lines(self, item: ShopItem, player: PlayerState) -> list[PriceLine]:
         """What to show next to the slot. Empty for items that aren't in the game yet."""
         item_class = self._class_of(item)
         if item_class is None:
@@ -106,7 +106,7 @@ class Shops:
             for resource, amount in item_class.COST.items()
         ]
         if issubclass(item_class, Unit):
-            lines.append((Resource.GOLD, f"${item_class.UPKEEP}/rnd"))
+            lines.append((Resource.GOLD, f"${player.unit_upkeep(item_class)}/rnd"))
         return lines
 
     def draw(self, state: GameState) -> None:
@@ -114,7 +114,7 @@ class Shops:
         for item, slot in self._slots():
             if self.rejection_for(item, state) is not None:
                 draw_rect_filled(slot, UNAFFORDABLE_SHOP_TINT)
-            self._draw_prices(slot, self._price_lines(item))
+            self._draw_prices(slot, self._price_lines(item, state.player(0)))
 
     def highlight(self, item: ShopItem) -> None:
         draw_rect_outline(self._slot_of(item), color.WHITE)

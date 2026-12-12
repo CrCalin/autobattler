@@ -43,7 +43,7 @@ class Unit(Upgradable):
     unit_type: ClassVar[UnitType]
     DESCRIPTION: ClassVar[str] = ""
     COST: ClassVar[dict[Resource, int]] # initial cost
-    UPKEEP: ClassVar[int] # per turn, in gold
+    BASE_UPKEEP: ClassVar[int] # per turn, in gold
 
     # Stats, set by each subclass before calling super().__init__()
     _move_speed: int

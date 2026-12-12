@@ -18,7 +18,7 @@ _HEALTH_BONUS_HP_2 = 100
 class Tank(Unit):
     unit_type = UnitType.TANK
     COST = {Resource.GOLD: 15} # initial cost
-    UPKEEP = 4 # per turn, in gold
+    BASE_UPKEEP = 4 # per turn, in gold
     DESCRIPTION = "Slow and sturdy. High HP and defense, hits hard but rarely."
     UPGRADES = {
         UpgradeId.TANK_START: Upgrade("Even tankier", f"+{_DEFENSE_BONUS_START} def +{_HEALTH_BONUS_START} h", {Resource.IRON: 1}),

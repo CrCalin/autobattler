@@ -21,6 +21,7 @@ class Building(Upgradable):
     def __init__(self) -> None:
         super().__init__()
         self.income: dict[Resource, int] = dict(self.BASE_RESOURCE_INCOME)
+        self.upkeep_discount = 0
 
     def _add_income(self, resource: Resource, amount: int) -> None:
         self.income[resource] = self.income.get(resource, 0) + amount
@@ -42,6 +43,7 @@ class Bank(Building):
     UPGRADES = {
         UpgradeId.BANK_INCOME_1: Upgrade("Vault", f"+{_BANK_INCOME_BONUS_1} gold/rnd", {Resource.WOOD: 3}),
         UpgradeId.BANK_INCOME_2: Upgrade("Treasury", f"+{_BANK_INCOME_BONUS_2} gold/rnd", {Resource.WOOD: 5}, prerequisite = UpgradeId.BANK_INCOME_1),
+        UpgradeId.BANK_UPKEEP: Upgrade("Barracks", "-1 upkeep/unit", {Resource.WOOD: 6}, prerequisite = UpgradeId.BANK_INCOME_1),
     }
     DESCRIPTION = "Makes money, through capitalism.\n+7 gold/round"
 
@@ -51,6 +53,8 @@ class Bank(Building):
                 self._add_income(Resource.GOLD, _BANK_INCOME_BONUS_1)
             case UpgradeId.BANK_INCOME_2:
                 self._add_income(Resource.GOLD, _BANK_INCOME_BONUS_2)
+            case UpgradeId.BANK_UPKEEP:
+                self.upkeep_discount = 1
             case _:
                 super()._apply_upgrade_effect(upgrade)
 
