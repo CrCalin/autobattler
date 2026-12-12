@@ -1,3 +1,5 @@
+from collections.abc import Iterator
+
 from msgspec import msgpack
 from queue import Queue, Empty
 from websockets import ConnectionClosedError, ConnectionClosedOK
@@ -32,14 +34,14 @@ class GameConnection:
     def send(self, event: Event) -> None:
         self._ws.send(self._encoder.encode(event))
 
-    def poll(self) -> list[Event]:
-        events: list[Event] = []
-
+    def poll(self) -> Iterator[Event]:
+        """Take the received events one by one. If the caller stops early, the rest stay for the next poll."""
         while True:
             try:
-                events.append(self._inbox.get_nowait())
+                event = self._inbox.get_nowait()
             except Empty:
-                return events
+                return
+            yield event
 
     def close(self) -> None:
         self._ws.close()

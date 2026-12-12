@@ -2,8 +2,7 @@
 
 Small, not exciting, but worth doing before the project is handed in.
 
-1. **Clean up [`main_menu.py`](./client/scenes/main_menu.py)** like `authenticate.py`: the `match` with only `case _:`, the repeated block for joining and leaving the queue, and the import order.
-2. **Balance.** At equal gold, Fighters still beat Tanks, the Fighter upgrades are very strong, and the Mage is only good against Tanks. Tune the numbers in the unit files and re-run fights to compare.
+1. **Balance.** At equal gold, Fighters still beat Tanks, the Fighter upgrades are very strong, and the Mage is only good against Tanks. Tune the numbers in the unit files and re-run fights to compare.
 
 ## TODO: Fun ideas
 
