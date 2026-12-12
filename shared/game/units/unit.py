@@ -74,6 +74,8 @@ class Unit(Upgradable):
 
         #for upgrades
         self._targets_backline: bool = False
+        self._ignores_defense: bool = False
+        self._thorns: int = 0 # damage dealt back to attackers on neighboring tiles
 
     # State
 
@@ -192,6 +194,8 @@ class Unit(Upgradable):
 
     def attack(self, target: Unit) -> None:
         target._take_damage(self.damage_to(target))
+        if target._thorns and self._distance_to(target) < 2:
+            self._take_damage(target._thorns)
         if not self._in_range(target):
             self._target = None # This is a bandaid fix, but it works
 
@@ -206,7 +210,8 @@ class Unit(Upgradable):
         self._health = min(self._max_health, self._health + amount)
 
     def damage_to(self, target: Unit) -> int:
-        return max(self._damage - target._defense, 1)
+        defense = 0 if self._ignores_defense else target._defense
+        return max(self._damage - defense, 1)
 
     # Targeting
 

@@ -14,6 +14,11 @@ _ATTACK_SPEED_BONUS_HASTE_1 = 0.8 # ticks removed from the attack countdown
 _ATTACK_SPEED_BONUS_HASTE_2 = 0.75
 _SPLASH_DAMAGE_DIVISOR = 3
 _STARTING_HEAL_AMOUNT = 8
+_DAMAGE_BONUS_POWER_3 = 14
+_ATTACK_SPEED_BONUS_HASTE_3 = 0.67
+_INFERNO_DAMAGE_DIVISOR = 2
+_DAMAGE_BONUS_INFERNO = 4
+_HEAL_BONUS_2 = 8
 
 
 class SplashTarget(NamedTuple):
@@ -34,6 +39,10 @@ class Mage(Unit):
         UpgradeId.MAGE_SPLASH: Upgrade("Area of effect", f"1/{_SPLASH_DAMAGE_DIVISOR} dmg nearby", {Resource.IRON: 3}, prerequisite = UpgradeId.MAGE_POWER_1),
         UpgradeId.MAGE_BIGGER_SPLASH: Upgrade("Bigger splash!", f"+0.5 splash rad", {Resource.IRON: 3}, prerequisite = UpgradeId.MAGE_SPLASH),
         UpgradeId.MAGE_HEAL: Upgrade("Mending", "heals ally +8", {Resource.WOOD: 2, Resource.IRON: 2}, prerequisite = UpgradeId.MAGE_HASTE_1),
+        UpgradeId.MAGE_POWER_3: Upgrade("Arcane Power 3", f"+{_DAMAGE_BONUS_POWER_3} dmg", {Resource.GEMS: 1}, prerequisite = UpgradeId.MAGE_POWER_2),
+        UpgradeId.MAGE_HASTE_3: Upgrade("Quick Cast 3", f"+{int(round((1 - _ATTACK_SPEED_BONUS_HASTE_3) * 100))}% a_spd", {Resource.GEMS: 1}, prerequisite = UpgradeId.MAGE_HASTE_2),
+        UpgradeId.MAGE_INFERNO: Upgrade("Inferno", f"+{_DAMAGE_BONUS_INFERNO} dmg 1/{_INFERNO_DAMAGE_DIVISOR} aoe", {Resource.GEMS: 1}, prerequisite = UpgradeId.MAGE_BIGGER_SPLASH),
+        UpgradeId.MAGE_HEAL_2: Upgrade("Mending 2", f"heals ally +{_STARTING_HEAL_AMOUNT + _HEAL_BONUS_2}", {Resource.GEMS: 1}, prerequisite = UpgradeId.MAGE_HEAL),
     }
 
     def __init__(self, tile: Tile, game_state: GameState) -> None:
@@ -48,6 +57,7 @@ class Mage(Unit):
 
         self.splash_radius = 1.5 # in tiles, includes diagonals
         self.has_splash = False
+        self._splash_divisor = _SPLASH_DAMAGE_DIVISOR
         self.splash_hits: list[SplashTarget] = [] # for drawing damage numbers
 
         self.has_heal = False
@@ -72,6 +82,15 @@ class Mage(Unit):
                 self.splash_radius += 0.5
             case UpgradeId.MAGE_HEAL:
                 self.has_heal = True
+            case UpgradeId.MAGE_POWER_3:
+                self._damage += _DAMAGE_BONUS_POWER_3
+            case UpgradeId.MAGE_HASTE_3:
+                self._attack_speed = int(round(self._attack_speed * _ATTACK_SPEED_BONUS_HASTE_3))
+            case UpgradeId.MAGE_INFERNO:
+                self._splash_divisor = _INFERNO_DAMAGE_DIVISOR
+                self._damage += _DAMAGE_BONUS_INFERNO
+            case UpgradeId.MAGE_HEAL_2:
+                self.heal_amount += _HEAL_BONUS_2
             case _:
                 super()._apply_upgrade_effect(upgrade)
 
@@ -93,7 +112,7 @@ class Mage(Unit):
             if target._distance_to(enemy) > self.splash_radius:
                 continue
 
-            damage = max(self._damage // _SPLASH_DAMAGE_DIVISOR - enemy._defense, 1)
+            damage = max(self._damage // self._splash_divisor - enemy._defense, 1)
             enemy._take_damage(damage)
             self.splash_hits.append(SplashTarget(enemy, damage))
 

@@ -17,6 +17,9 @@ _HEALTH_BONUS_HP_2 = 100
 _HEALTH_BONUS_COLOSSUS = 100
 _DAMAGE_BONUS_COLOSSUS = 8
 _DAMAGE_BONUS_HAMMER = 8
+_THORNS_DAMAGE = 6
+_DAMAGE_BONUS_WARLORD = 8
+_HEALTH_BONUS_WARLORD = 75
 
 class Tank(Unit):
     unit_type = UnitType.TANK
@@ -31,6 +34,8 @@ class Tank(Unit):
         UpgradeId.TANK_HEALTH_2: Upgrade("Health path 2", f"+{_HEALTH_BONUS_HP_2} h", {Resource.WOOD: 2}, prerequisite = UpgradeId.TANK_HEALTH_1),
         UpgradeId.TANK_DAMAGE: Upgrade("War Hammer", f"+{_DAMAGE_BONUS_HAMMER} dmg", {Resource.IRON: 1}, prerequisite = UpgradeId.TANK_DEFENSE_1),
         UpgradeId.TANK_COLOSSUS: Upgrade("Colossus", f"+{_DAMAGE_BONUS_COLOSSUS} dmg +{_HEALTH_BONUS_COLOSSUS} h", {Resource.GEMS: 1}, prerequisite = UpgradeId.TANK_HEALTH_2),
+        UpgradeId.TANK_THORNS: Upgrade("Thorns", f"reflects {_THORNS_DAMAGE} dmg", {Resource.GEMS: 1}, prerequisite = UpgradeId.TANK_DEFENSE_2),
+        UpgradeId.TANK_WARLORD: Upgrade("Warlord", f"+{_DAMAGE_BONUS_WARLORD} dmg +{_HEALTH_BONUS_WARLORD} h", {Resource.GEMS: 1}, prerequisite = UpgradeId.TANK_DAMAGE),
     }
 
     def __init__(self, tile: Tile, game_state: GameState) -> None:
@@ -62,5 +67,10 @@ class Tank(Unit):
             case UpgradeId.TANK_COLOSSUS:
                 self._damage += _DAMAGE_BONUS_COLOSSUS
                 self._add_health(_HEALTH_BONUS_COLOSSUS)
+            case UpgradeId.TANK_THORNS:
+                self._thorns = _THORNS_DAMAGE
+            case UpgradeId.TANK_WARLORD:
+                self._damage += _DAMAGE_BONUS_WARLORD
+                self._add_health(_HEALTH_BONUS_WARLORD)
             case _:
                 super()._apply_upgrade_effect(upgrade)
