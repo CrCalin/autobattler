@@ -2,7 +2,7 @@ from collections.abc import Iterable
 from functools import cache
 
 from arcade import LBWH, Sprite, Text, Texture, color, draw_rect_filled
-from PIL import Image, ImageFilter
+from PIL import Image, ImageFilter, ImageOps
 
 from ..board import Board
 from shared.game.units.unit import Unit
@@ -18,8 +18,14 @@ def _outlined_texture(texture: Texture, color: tuple[int, int, int]) -> Texture:
     outline.putalpha(image.getchannel("A").filter(ImageFilter.MaxFilter(3)))
     return Texture(Image.alpha_composite(outline, image))
 
+@cache
+def _mirrored_texture(texture: Texture) -> Texture:
+    image = texture.image.convert("RGBA")
+    flipped_image = ImageOps.mirror(image)
+    return Texture(flipped_image)
+
 class UnitSprite(Sprite):
-    def __init__(self, unit: Unit, outline_color: tuple[int, int, int] | None = None) -> None:
+    def __init__(self, unit: Unit, outline_color: tuple[int, int, int] | None = None, flipped: bool = False) -> None:
         center = Board.tile_to_position(unit.get_board_tile())
         super().__init__(
             f"client/assets/{unit.unit_type.name.lower()}.png",
@@ -29,6 +35,9 @@ class UnitSprite(Sprite):
         )
         self.unit = unit
         self.outline_color = outline_color
+
+        if flipped:
+            self.texture = _mirrored_texture(self.texture)
         self.base_texture = self.texture
         if outline_color is not None:
             self.texture = _outlined_texture(self.base_texture, outline_color)

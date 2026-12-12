@@ -94,7 +94,7 @@ class Battlefield:
         self._unit_sprites.clear()
         self._unit_sprites.extend(UnitSprite(unit) for unit in friendly)
         self._enemy_unit_sprites.clear()
-        self._enemy_unit_sprites.extend(UnitSprite(unit) for unit in enemy)
+        self._enemy_unit_sprites.extend(UnitSprite(unit, flipped = True) for unit in enemy)
 
     def draw_units(self) -> None:
         self._unit_sprites.draw(pixelated=True)

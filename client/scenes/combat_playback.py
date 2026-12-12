@@ -75,11 +75,12 @@ class CombatPlayback:
     def _load_formation(self, player_index: int, formation: list[FormationUnit]) -> None:
         player = self._game_state.player(player_index)
         outline = FRIENDLY_OUTLINE if player_index == self.result.player_index else ENEMY_OUTLINE
+        flipped = False if player_index == self.result.player_index else True
         for entry in formation:
             unit = UNIT_TYPES[entry.unit_type](entry.tile, self._game_state)
             unit.apply_upgrades(entry.upgrades)
             self._game_state.add_unit(player, unit)
-            sprite = UnitSprite(unit, outline)
+            sprite = UnitSprite(unit, outline, flipped)
             self._unit_sprites[unit] = sprite
             self._sprites.append(sprite)
 
