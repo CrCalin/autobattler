@@ -72,6 +72,9 @@ class Unit(Upgradable):
         self._target: Unit | None = None
         self._action = _IDLE
 
+        #for upgrades
+        self._targets_backline: bool = False
+
     # State
 
     def get_board_tile(self) -> Tile:
@@ -202,10 +205,13 @@ class Unit(Upgradable):
 
     def _find_target(self) -> Unit | None:
         """
-        Returns the closest enemy unit
+        Returns the closest enemy unit (or the farthest for rangers with the sniper upgrade)
         """
         enemies = [unit for unit in self._game_state.enemy_of_unit(self).units if unit.alive]
-        return min(enemies, key=lambda unit: (self._distance_to(unit), self._target_tiebreaker(unit)), default=None)
+        if self._targets_backline:
+            return max(enemies, key=lambda unit: (self._distance_to(unit), self._target_tiebreaker(unit)), default=None)
+        else:
+            return min(enemies, key=lambda unit: (self._distance_to(unit), self._target_tiebreaker(unit)), default=None)
 
     @staticmethod
     def _target_tiebreaker(unit: Unit) -> tuple[float, Tile]:

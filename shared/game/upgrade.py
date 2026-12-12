@@ -24,6 +24,7 @@ class UpgradeId(Enum):
     RANGER_ARROWS_2 = "ranger_arrows_2"
     RANGER_RANGE_1 = "ranger_range_1"
     RANGER_RANGE_2 = "ranger_range_2"
+    RANGER_SNIPER = "ranger_sniper"
     BANK_INCOME_1 = "bank_income_1"
     BANK_INCOME_2 = "bank_income_2"
     MILL_INCOME_1 = "mill_income_1"
