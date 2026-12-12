@@ -1,4 +1,4 @@
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 from ..geometry import Tile
 from ..player_state import Resource
@@ -12,6 +12,13 @@ _DAMAGE_BONUS_POWER_1 = 6
 _DAMAGE_BONUS_POWER_2 = 8
 _ATTACK_SPEED_BONUS_HASTE_1 = 0.8 # ticks removed from the attack countdown
 _ATTACK_SPEED_BONUS_HASTE_2 = 0.75
+_SPLASH_DAMAGE_DIVISOR = 3
+
+
+class SplashTarget(NamedTuple):
+    unit: Unit
+    damage: int
+
 
 class Mage(Unit):
     unit_type = UnitType.MAGE
@@ -23,6 +30,8 @@ class Mage(Unit):
         UpgradeId.MAGE_HASTE_1: Upgrade("Quick Cast", f"+{int(round((1 - _ATTACK_SPEED_BONUS_HASTE_1) * 100))}% a_spd", {Resource.WOOD: 2}),
         UpgradeId.MAGE_POWER_2: Upgrade("Arcane Power 2", f"+{_DAMAGE_BONUS_POWER_2} dmg", {Resource.IRON: 2}, prerequisite = UpgradeId.MAGE_POWER_1),
         UpgradeId.MAGE_HASTE_2: Upgrade("Quick Cast 2", f"+{int(round((1 - _ATTACK_SPEED_BONUS_HASTE_2) * 100))}% a_spd", {Resource.WOOD: 3}, prerequisite = UpgradeId.MAGE_HASTE_1),
+        UpgradeId.MAGE_SPLASH: Upgrade("Area of effect", f"1/{_SPLASH_DAMAGE_DIVISOR} dmg nearby", {Resource.IRON: 3}, prerequisite = UpgradeId.MAGE_POWER_1),
+        UpgradeId.MAGE_BIGGER_SPLASH: Upgrade("Bigger splash!", f"+0.5 splash rad", {Resource.IRON: 3}, prerequisite = UpgradeId.MAGE_SPLASH),
     }
 
     def __init__(self, tile: Tile, game_state: GameState) -> None:
@@ -34,6 +43,10 @@ class Mage(Unit):
 
         self._max_health = 80
         self._defense = 0
+
+        self.splash_radius = 1.5 # in tiles, includes diagonals
+        self.has_splash = False
+        self.splash_hits: list[SplashTarget] = [] # for drawing damage numbers
         super().__init__(tile, game_state)
 
     def _apply_upgrade_effect(self, upgrade: UpgradeId) -> None:
@@ -46,5 +59,28 @@ class Mage(Unit):
                 self._attack_speed = int(round(self._attack_speed * _ATTACK_SPEED_BONUS_HASTE_1))
             case UpgradeId.MAGE_HASTE_2:
                 self._attack_speed = int(round(self._attack_speed *_ATTACK_SPEED_BONUS_HASTE_2))
+            case UpgradeId.MAGE_SPLASH:
+                self.has_splash = True
+            case UpgradeId.MAGE_BIGGER_SPLASH:
+                self.splash_radius += 0.5
             case _:
                 super()._apply_upgrade_effect(upgrade)
+
+    def attack(self, target: Unit) -> None:
+        super().attack(target)
+
+        if not self.has_splash:
+            return
+
+        self.splash_hits.clear()
+
+        for enemy in self._game_state.enemy_of_unit(self).units:
+            if enemy == target:
+                continue # don't hit the same unit with the AOE
+
+            if target._distance_to(enemy) > self.splash_radius:
+                continue
+
+            damage = max(self._damage // _SPLASH_DAMAGE_DIVISOR - enemy._defense, 1)
+            enemy._take_damage(damage)
+            self.splash_hits.append(SplashTarget(enemy, damage))

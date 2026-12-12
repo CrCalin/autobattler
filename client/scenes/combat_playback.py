@@ -5,19 +5,20 @@ from functools import cache
 from random import Random
 from typing import NamedTuple
 
-from arcade import XYWH, SpriteList, Text, Texture, color, draw_circle_outline, draw_line, draw_texture_rect, draw_triangle_filled, load_texture
+from arcade import XYWH, SpriteList, Text, Texture, color, draw_circle_filled, draw_circle_outline, draw_line, draw_texture_rect, draw_triangle_filled, load_texture
+from arcade.key import Q
 from arcade.math import get_angle_degrees
 from PIL import Image
 
 from client import sounds
 from client.constants import ENEMY_OUTLINE, FRIENDLY_OUTLINE
-from client.scenes.game_objects.board import Board
+from client.scenes.game_objects.board import TILE_WIDTH, Board
 from client.scenes.game_objects.units.unit_sprite import UnitHealthBars, UnitSprite
 from client.sounds import Sound
 from shared.game.constants import COMBAT_TICK_LIMIT, COMBAT_TICKS_PER_SECOND
 from shared.game.game_state import Attack, GameState
 from shared.game.geometry import Position, Tile
-from shared.game.units.unit import Unit, UnitType
+from shared.game.units import Mage, Unit, UnitType
 from shared.network import FormationUnit, RoundOutcome, RoundResultEvent
 from shared.utils import clamp
 
@@ -65,6 +66,8 @@ _SHOCKWAVE_DURATION = 0.35
 _SHOCKWAVE_START_RADIUS = 5
 _SHOCKWAVE_END_RADIUS = 20
 _SHOCKWAVE_WIDTH = 2
+_EXPLOSION_DURATION = 0.3
+_EXPLOSION_COLOR = (255, 140, 40)
 
 
 # I dont have to deal with shaders yippie
@@ -85,6 +88,7 @@ class Hit:
     swing: int # 1 or -1, which way a slash goes
     start: Position
     end: Position
+    is_splash: bool
 
 
 class CombatPlayback:
@@ -164,10 +168,22 @@ class CombatPlayback:
             sounds.play(_ATTACK_SOUNDS[attacker.unit_type])
             start = self._tile_to_position(attacker.get_board_tile())
             end = self._tile_to_position(target.get_board_tile())
+
+            if isinstance(attacker, Mage):
+                for splash_target in attacker.splash_hits:
+                    self._hits.append(
+                        Hit(
+                        self._ticks, self._unit_sprites[attacker], self._unit_sprites[splash_target.unit],
+                        splash_target.damage, round(random.uniform(-20, 20)), random.choice((-1, 1)),
+                        start, self._tile_to_position(splash_target.unit.get_board_tile()), True
+                        )
+                    )
+
             self._hits.append(
                 Hit(
                 self._ticks, self._unit_sprites[attacker], self._unit_sprites[target],
-                attacker.damage_to(target), round(random.uniform(-20, 20)), random.choice((-1, 1)), start, end
+                attacker.damage_to(target), round(random.uniform(-20, 20)), random.choice((-1, 1)),
+                start, end, False
                 )
             )
 
@@ -274,13 +290,18 @@ class CombatPlayback:
                              # higher means slower decay
             alpha = round(MAX_OPACITY * math.exp(-age / FADE_TIME))
 
-            # flash attacker and target
-            attacker = hit.attacker
-            attacker_rect = XYWH(attacker.center_x, attacker.center_y, attacker.width, attacker.height)
-            draw_texture_rect(_flash_texture(attacker.base_texture), attacker_rect, color=color.WHITE, alpha=alpha, pixelated=True)
+            #flash target
             target = hit.target
             target_rect = XYWH(target.center_x, target.center_y, target.width, target.height)
             draw_texture_rect(_flash_texture(target.base_texture), target_rect, color=color.RED, alpha=alpha, pixelated=True)
+
+            if hit.is_splash:
+                continue # the main hit already draws the Mage's flash and fireball
+
+            # flash attacker
+            attacker = hit.attacker
+            attacker_rect = XYWH(attacker.center_x, attacker.center_y, attacker.width, attacker.height)
+            draw_texture_rect(_flash_texture(attacker.base_texture), attacker_rect, color=color.WHITE, alpha=alpha, pixelated=True)
 
             # draw the attack itself
             match attacker.unit.unit_type:
@@ -290,6 +311,8 @@ class CombatPlayback:
                     self._draw_shockwave(hit, age)
                 case ranged:
                     self._draw_projectile(hit, age, self._unit_projectiles[ranged])
+                    if isinstance(attacker.unit, Mage) and attacker.unit.has_splash:
+                        self._draw_explosion(hit, age - _PROJECTILE_FLIGHT_TIME, attacker.unit.splash_radius)
 
     def _draw_damage_numbers(self) -> None:
         for hit in self._hits:
@@ -372,3 +395,15 @@ class CombatPlayback:
         radius = _SHOCKWAVE_START_RADIUS + (_SHOCKWAVE_END_RADIUS - _SHOCKWAVE_START_RADIUS) * progress
         tint = (255, 255, 255, round(255 * (1 - progress)))
         draw_circle_outline(*hit.target.position, radius, tint, _SHOCKWAVE_WIDTH, num_segments=32) # arcade uses too few by default
+
+    @staticmethod
+    def _draw_explosion(hit: Hit, age: float, splash_radius: float) -> None:
+        """A fiery circle that grows to the size of the splash area once the fireball lands."""
+        if not 0 <= age < _EXPLOSION_DURATION:
+            return
+
+        progress = age / _EXPLOSION_DURATION
+        radius = splash_radius * TILE_WIDTH * math.sqrt(progress) # grows fast at first, then slows down
+        fade = 1 - progress
+        draw_circle_filled(*hit.target.position, radius, (*_EXPLOSION_COLOR, round(110 * fade)), num_segments=32)
+        draw_circle_outline(*hit.target.position, radius, (*_EXPLOSION_COLOR, round(255 * fade)), 2, num_segments=32)

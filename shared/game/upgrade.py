@@ -20,6 +20,8 @@ class UpgradeId(Enum):
     MAGE_POWER_2 = "mage_power_2"
     MAGE_HASTE_1 = "mage_haste_1"
     MAGE_HASTE_2 = "mage_haste_2"
+    MAGE_SPLASH = "mage_splash"
+    MAGE_BIGGER_SPLASH = "mage_bigger_splash"
     RANGER_ARROWS_1 = "ranger_arrows_1"
     RANGER_ARROWS_2 = "ranger_arrows_2"
     RANGER_RANGE_1 = "ranger_range_1"

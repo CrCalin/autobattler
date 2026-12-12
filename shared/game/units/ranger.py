@@ -23,7 +23,7 @@ class Ranger(Unit):
         UpgradeId.RANGER_RANGE_1: Upgrade("Longbow", f"+{_RANGE_BONUS_1} range", {Resource.WOOD: 2}),
         UpgradeId.RANGER_ARROWS_2: Upgrade("Sharp Arrows 2", f"+{_DAMAGE_BONUS_ARROWS_2} dmg", {Resource.IRON: 2}, prerequisite = UpgradeId.RANGER_ARROWS_1),
         UpgradeId.RANGER_RANGE_2: Upgrade("Longbow 2", f"+{_RANGE_BONUS_2} range", {Resource.WOOD: 3}, prerequisite = UpgradeId.RANGER_RANGE_1),
-        UpgradeId.RANGER_SNIPER: Upgrade("Sniper", f"Hits backline", {Resource.IRON: 2}, prerequisite = UpgradeId.RANGER_RANGE_1),
+        UpgradeId.RANGER_SNIPER: Upgrade("Sniper", "Hits backline", {Resource.IRON: 2}, prerequisite = UpgradeId.RANGER_RANGE_1),
     }
 
     def __init__(self, tile: Tile, game_state: GameState) -> None:
