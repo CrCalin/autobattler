@@ -2,10 +2,9 @@
 
 Small, not exciting, but worth doing before the project is handed in.
 
-1. **A player who disconnects mid-match leaves their opponent stuck.** [`ServerState.remove_client`](./server/server_state.py) only removes the leaving player's own lobby entry and never tells the opponent, whose next Ready then waits for a player who is gone. When a player in a lobby disconnects, end the match with [`finish_match`](./server/server_state.py) and send the opponent a win (or an "opponent left" message). Test it by closing one client mid-round in `run_demo.bat`.
-2. **Mutable state defined on the class.** `_clients`, `_matchmaking_queue` and `_lobbies` in [`ServerState`](./server/server_state.py), and `_queueing` in [`MainMenuScene`](./client/scenes/main_menu.py), are created on the class instead of in `__init__`, so every instance would share them. Move them into `__init__` (or `_init_game` for scenes). Also remove the two unused imports in `server_state.py`.
-3. **Clean up [`main_menu.py`](./client/scenes/main_menu.py)** like `authenticate.py`: the `match` with only `case _:`, the repeated block for joining and leaving the queue, and the import order.
-4. **Balance.** At equal gold, Fighters still beat Tanks, the Fighter upgrades are very strong, and the Mage is only good against Tanks. Tune the numbers in the unit files and re-run fights to compare.
+1. **Mutable state defined on the class.** `_clients`, `_matchmaking_queue` and `_lobbies` in [`ServerState`](./server/server_state.py), and `_queueing` in [`MainMenuScene`](./client/scenes/main_menu.py), are created on the class instead of in `__init__`, so every instance would share them. Move them into `__init__` (or `_init_game` for scenes). Also remove the two unused imports in `server_state.py`.
+2. **Clean up [`main_menu.py`](./client/scenes/main_menu.py)** like `authenticate.py`: the `match` with only `case _:`, the repeated block for joining and leaving the queue, and the import order.
+3. **Balance.** At equal gold, Fighters still beat Tanks, the Fighter upgrades are very strong, and the Mage is only good against Tanks. Tune the numbers in the unit files and re-run fights to compare.
 
 ## TODO: Fun ideas
 

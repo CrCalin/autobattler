@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 from server.server_event import ServerEvent
 from shared.game.game_state import GameState
-from shared.network import MatchMadeEvent
+from shared.network import MatchMadeEvent, OpponentLeftEvent
 
 
 class Lobby:
@@ -15,6 +15,7 @@ class Lobby:
         self.players = players
         self.game_state = GameState()
         self.round_number = 1
+        self.finished = False
 
 
 class ServerState:
@@ -26,13 +27,22 @@ class ServerState:
         if client.username is not None:
             self._clients[client.username] = client
 
-    def remove_client(self, client: ClientInfo) -> None:
-        self._lobbies.pop(client, None)
+    async def remove_client(self, client: ClientInfo) -> None:
+        lobby = self._lobbies.get(client)
+        if lobby is not None:
+            self.finish_match(lobby)
+
         if client.username is not None:
             if client.username in self._matchmaking_queue:
                 self.remove_from_matchmaking_queue(client.username)
                 
             self._clients.pop(client.username, None)
+
+        # They left in the middle of a match, so tell their opponent.
+        if lobby is not None:
+            for player in lobby.players:
+                if player is not client:
+                    await player.conn.send(OpponentLeftEvent())
 
     def get_clients(self) -> list[str]:
         return list(self._clients.keys())
@@ -62,6 +72,7 @@ class ServerState:
         return self._lobbies[client]
 
     def finish_match(self, lobby: Lobby) -> None:
+        lobby.finished = True
         for player in lobby.players:
             self._lobbies.pop(player, None)
             player.server_event = ServerEvent.MATCH_ENDED

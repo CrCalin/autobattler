@@ -31,7 +31,7 @@ async def handle_client(ws: ServerConnection) -> None:
         print(f"Client disconnected unexpectedly: {exc}")
     finally:
         if client_info.username is not None:
-            _server_state.remove_client(client_info)
+            await _server_state.remove_client(client_info)
 
         await conn.close()
 

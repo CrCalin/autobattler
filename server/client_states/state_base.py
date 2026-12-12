@@ -25,7 +25,7 @@ class ClientStateBase:
                 else:
                     warn_unhandled_event(event)
             case DisconnectEvent():
-                server_state.remove_client(client_info)
+                await server_state.remove_client(client_info)
             case _:
                 warn_unhandled_event(event)
 

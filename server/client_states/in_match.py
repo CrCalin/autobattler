@@ -55,6 +55,9 @@ class InMatchState(ClientStateBase):
     async def _play_round(self, lobby: Lobby, server_state: ServerState, round_number: int) -> None:
         state = lobby.game_state
         combat = await asyncio.to_thread(GameState.simulate_combat, state)
+        if lobby.finished: # a player left during the simulation
+            return
+
         units = (self._capture_units(state.player(0)), self._capture_units(state.player(1)))
         buildings = (self._capture_buildings(state.player(0)), self._capture_buildings(state.player(1)))
         if combat.winner is not None:

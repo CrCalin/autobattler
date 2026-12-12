@@ -22,7 +22,7 @@ from shared.game.player_action import (
 from shared.game.player_state import PlayerState, Resource
 from shared.game.units import UNIT_TYPES
 from shared.game.units.unit import Unit, UnitType
-from shared.network import DisconnectEvent, Event, ReadyEvent, ReadyResultEvent, RoundOutcome, RoundResultEvent
+from shared.network import DisconnectEvent, Event, OpponentLeftEvent, ReadyEvent, ReadyResultEvent, RoundOutcome, RoundResultEvent
 
 _SHOP_HOTKEYS = {
     key.KEY_1: UnitType.FIGHTER, key.NUM_1: UnitType.FIGHTER,
@@ -47,6 +47,7 @@ class GameScene(scenes.Scene):
         self._playback: CombatPlayback | None = None
         self._ready_pending = False
         self._match_finished = False
+        self._opponent_left = False
 
         self._selected_item: ShopItem | None = None
         self._selected_unit: Unit | None = None
@@ -354,6 +355,8 @@ class GameScene(scenes.Scene):
                 self._handle_ready_result(event)
             case RoundResultEvent():
                 self._handle_round_result(event)
+            case OpponentLeftEvent():
+                self._opponent_left = True
             case _:
                 self._game.default_network_event_handler(event)
 
@@ -392,6 +395,8 @@ class GameScene(scenes.Scene):
 
     def _advance_playback(self, delta_time: float) -> None:
         if self._playback is None:
+            if self._opponent_left: # if they leave during a fight, its playback finishes first
+                self._show_match_result(RoundOutcome.WIN, "Your opponent left")
             return
 
         finished = self._playback.update(delta_time)
@@ -432,7 +437,7 @@ class GameScene(scenes.Scene):
             lines.append(f"Desync at tick {mismatch_tick}")
         self._hud.set_status("\n".join(lines))
 
-    def _show_match_result(self, outcome: RoundOutcome) -> None:
+    def _show_match_result(self, outcome: RoundOutcome, reason: str = "") -> None:
         self._match_finished = True
         title = "Victory" if outcome is RoundOutcome.WIN else "Defeat"
         menu_button = UIFlatButton(text="Main Menu", width=180, height=44)
@@ -444,6 +449,7 @@ class GameScene(scenes.Scene):
             anchor: {
                 layout: {
                     UILabel(text=title, font_name="Tiny5", font_size=72): None,
+                    UILabel(text=reason, font_name="Tiny5", font_size=24): None,
                     menu_button: None,
                 }
             }

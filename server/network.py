@@ -1,4 +1,5 @@
 from msgspec import msgpack
+from websockets import ConnectionClosed
 from websockets.asyncio.server import ServerConnection
 from shared.network import Event
 
@@ -13,7 +14,12 @@ class GameConnection:
         return self._decoder.decode(await self._ws.recv(decode=False))
 
     async def send(self, event: Event) -> None:
-        await self._ws.send(self._encoder.encode(event))
+        try:
+            await self._ws.send(self._encoder.encode(event))
+        except ConnectionClosed:
+            # This client left. Their own receive() ends their connection, so don't crash
+            # here: we might be sending this from the other player's handler.
+            pass
 
     async def close(self) -> None:
         await self._ws.close()

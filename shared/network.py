@@ -36,6 +36,10 @@ class LeaveQueueEvent(EventBase):
 class MatchMadeEvent(EventBase):
     pass
 
+# The other player disconnected mid-match, so the player receiving this wins.
+class OpponentLeftEvent(EventBase):
+    pass
+
 class ReadyEvent(EventBase):
     actions: list[PreparationAction]
     round_number: int = 1
@@ -107,5 +111,5 @@ class RoundResultEvent(EventBase):
 
 type Event = (
     AuthenticateEvent | AuthenticateResponseEvent | DisconnectEvent | JoinQueueEvent | 
-    LeaveQueueEvent | MatchMadeEvent | ReadyEvent | ReadyResultEvent | RoundResultEvent
+    LeaveQueueEvent | MatchMadeEvent | OpponentLeftEvent | ReadyEvent | ReadyResultEvent | RoundResultEvent
 )
