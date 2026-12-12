@@ -3,8 +3,9 @@ import random
 from dataclasses import dataclass
 from functools import cache
 from random import Random
+from typing import NamedTuple
 
-from arcade import XYWH, SpriteList, Text, Texture, color, draw_line, draw_text, draw_texture_rect, draw_triangle_filled, load_texture
+from arcade import XYWH, SpriteList, Text, Texture, color, draw_circle_outline, draw_line, draw_texture_rect, draw_triangle_filled, load_texture
 from arcade.math import get_angle_degrees
 from PIL import Image
 
@@ -37,6 +38,25 @@ _DAMAGE_UNIT_OFFSET = 3
 _PROJECTILE_FLIGHT_TIME = 0.15
 
 
+class Lunge(NamedTuple):
+    distance: float # in pixels
+    duration: float # in seconds, there and back
+
+
+_LUNGES = {
+    UnitType.FIGHTER: Lunge(distance=6, duration=0.15),
+    UnitType.TANK: Lunge(distance=10, duration=0.3),
+}
+
+_SLASH_DURATION = 0.2
+_SLASH_LENGTH = 26
+_SLASH_WIDTH = 2
+_SHOCKWAVE_DURATION = 0.35
+_SHOCKWAVE_START_RADIUS = 5
+_SHOCKWAVE_END_RADIUS = 20
+_SHOCKWAVE_WIDTH = 2
+
+
 # I dont have to deal with shaders yippie
 @cache # this caching is important
 def _flash_texture(texture: Texture) -> Texture:
@@ -52,6 +72,7 @@ class Hit:
     target: UnitSprite
     damage: int
     drift: int
+    swing: int # 1 or -1, which way a slash goes
     start: Position
     end: Position
 
@@ -134,7 +155,7 @@ class CombatPlayback:
             self._hits.append(
                 Hit(
                 self._ticks, self._unit_sprites[attacker], self._unit_sprites[target],
-                attacker.damage_to(target), round(random.uniform(-20, 20)), start, end
+                attacker.damage_to(target), round(random.uniform(-20, 20)), random.choice((-1, 1)), start, end
                 )
             )
 
@@ -193,6 +214,24 @@ class CombatPlayback:
                 progress = (total - remaining + fraction) / (total + 1)
                 position = self._get_point_on_line(position, target, progress)
             sprite.position = position
+        self._apply_lunges()
+
+    def _apply_lunges(self) -> None:
+        """Draw melee attackers closer to their target for a moment. Only the sprite moves, not the unit."""
+        for hit in self._hits:
+            lunge = _LUNGES.get(hit.attacker.unit.unit_type)
+            age = self._hit_age(hit)
+            if lunge is None or age >= lunge.duration or not hit.attacker.unit.alive:
+                continue
+            # goes 0 -> 1 -> 0, so the unit jumps forward and slides back
+            offset = lunge.distance * math.sin(math.pi * age / lunge.duration)
+            distance = math.dist(hit.start, hit.end)
+            hit.attacker.center_x += (hit.end.x - hit.start.x) / distance * offset
+            hit.attacker.center_y += (hit.end.y - hit.start.y) / distance * offset
+
+    def _hit_age(self, hit: Hit) -> float:
+        """Seconds since the hit happened."""
+        return max(0.0, self._elapsed - hit.tick * _TIME_PER_TICK)
 
     @staticmethod
     def _get_point_on_line(start_position: Position, end_position: Position, progress: float) -> Position:
@@ -204,7 +243,7 @@ class CombatPlayback:
 
     def _draw_unit_hits(self) -> None:
         for hit in self._hits:
-            age = max(0.0, self._elapsed - hit.tick * _TIME_PER_TICK)
+            age = self._hit_age(hit)
             MAX_OPACITY = 255 * 0.8
             FADE_TIME = 0.07 # the time it takes the expoential decay to reach 1/e * MAX_OPACITY
                              # higher means slower decay
@@ -218,17 +257,18 @@ class CombatPlayback:
             target_rect = XYWH(target.center_x, target.center_y, target.width, target.height)
             draw_texture_rect(_flash_texture(target.base_texture), target_rect, color=color.RED, alpha=alpha, pixelated=True)
 
-            # draw attack arrow
-            assert attacker.outline_color is not None
-            texture = self._unit_projectiles.get(attacker.unit.unit_type)
-            if texture is not None:
-                self._draw_projectile(hit, age, texture)
-            else:
-                self._draw_arrow(hit.start, hit.end, attacker.outline_color, alpha)
+            # draw the attack itself
+            match attacker.unit.unit_type:
+                case UnitType.FIGHTER:
+                    self._draw_slash(hit, age)
+                case UnitType.TANK:
+                    self._draw_shockwave(hit, age)
+                case ranged:
+                    self._draw_projectile(hit, age, self._unit_projectiles[ranged])
 
     def _draw_damage_numbers(self) -> None:
         for hit in self._hits:
-            age = max(0.0, self._elapsed - hit.tick * _TIME_PER_TICK)
+            age = self._hit_age(hit)
 
             x = hit.end.x + hit.drift * age
             y = (hit.end.y + _DAMAGE_UNIT_OFFSET) + _DAMAGE_RISE_SPEED * age
@@ -282,3 +322,28 @@ class CombatPlayback:
         projectile_angle = get_angle_degrees(*hit.start, *end)
 
         draw_texture_rect(texture, XYWH(*projectile_position, texture.width, texture.height), angle = projectile_angle, pixelated = True)
+
+    @staticmethod
+    def _draw_slash(hit: Hit, age: float) -> None:
+        """A diagonal line that sweeps down across the target, then fades."""
+        if age >= _SLASH_DURATION:
+            return
+
+        progress = age / _SLASH_DURATION
+        x, y = hit.target.position
+        half = _SLASH_LENGTH / 2 * math.sqrt(0.5) # it's diagonal, so this is its size on each axis
+        start = Position(x - half * hit.swing, y + half)
+        end = Position(x + half * hit.swing, y - half)
+        tip = CombatPlayback._get_point_on_line(start, end, min(1.0, progress * 2)) # fully drawn halfway through
+        draw_line(*start, *tip, (255, 255, 255, round(255 * (1 - progress))), line_width=_SLASH_WIDTH)
+
+    @staticmethod
+    def _draw_shockwave(hit: Hit, age: float) -> None:
+        """A ring that grows from the target and fades."""
+        if age >= _SHOCKWAVE_DURATION:
+            return
+
+        progress = age / _SHOCKWAVE_DURATION
+        radius = _SHOCKWAVE_START_RADIUS + (_SHOCKWAVE_END_RADIUS - _SHOCKWAVE_START_RADIUS) * progress
+        tint = (255, 255, 255, round(255 * (1 - progress)))
+        draw_circle_outline(*hit.target.position, radius, tint, _SHOCKWAVE_WIDTH, num_segments=32) # arcade uses too few by default
