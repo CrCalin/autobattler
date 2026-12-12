@@ -18,4 +18,7 @@ mine.png - edited from https://opengameart.org/content/lpc-blacksmith
 mill.png - edited from https://grab3d.com/models/tools/sawmill-small/
 
 
+sounds/ - generated with a Python script
+
+
 Anything not mentioned i drew myself

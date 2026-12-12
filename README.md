@@ -110,14 +110,14 @@ Expanded the content and the interface, then refactored and fixed the code:
 - **Buildings:** the Lumber Mill and the Mine, and upgrades for all the buildings, which are kept from one round to the next.
 - **Interface:** tooltips with stats and descriptions, the resource and round display, shop prices with icons, and highlighted tiles when placing something.
 - **Controls:** keyboard shortcuts, the keybinds menu, and deselecting by clicking or pressing the key again.
-- **Combat visuals:** floating damage numbers, mirrored enemy sprites, flying arrows and fireballs, melee attack animations, and screen shake when a castle is hit.
+- **Combat visuals:** floating damage numbers, mirrored enemy sprites, flying arrows and fireballs and melee attack animations.
 - **Refactoring:** `Tile` and `Position` types used across the project, shared code for units and buildings (upgrades, buying, selling, network messages), and cleanup of the unit, shop, login and menu code.
 - **Bug fixes:** a player getting stuck when their opponent disconnects, Tanks circling each other forever, and repeated login requests.
 - **Balance:** tuned the unit and upgrade numbers using simulated fights.
 
 ### Use of AI tools
 
-We used AI assistants during development. On Tudor's side, Claude Code was used for explanations, code review, debugging and testing, and it also wrote part of the code, especially the refactoring, the bug fixes, the balance changes, the melee attack animations and the screen shake, as well as this README.
+We used AI assistants during development. On Tudor's side, Claude Code was used for explanations, code review, debugging and testing, and it also wrote part of the code, especially the refactoring, the bug fixes, the balance changes, the melee attack animations and the sound effects, as well as this README.
 
 ## Difficulties and solutions
 

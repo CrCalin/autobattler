@@ -4,7 +4,7 @@ from arcade import LBWH, MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, Sprite, SpriteLi
 from arcade.gui import UIAnchorLayout, UIBoxLayout, UIFlatButton, UILabel, UIOnClickEvent
 from websockets import ConnectionClosed
 
-from client import scenes
+from client import scenes, sounds
 from client.constants import GAME_HEIGHT, GAME_WIDTH, KEYBINDS, INACTIVE_AREA_TINT
 from client.scenes.combat_playback import CombatPlayback
 from client.scenes.game_objects.battlefield import BUILDING_SLOT_SIZE, Battlefield
@@ -14,6 +14,7 @@ from client.scenes.game_objects.preparation import Preparation
 from client.scenes.game_objects.shops import ShopItem, Shops, UNAFFORDABLE_SHOP_TINT
 from client.scenes.game_objects.tooltip import Tooltip
 from client.scenes.game_objects.upgrade_panel import UpgradePanel
+from client.sounds import Sound
 from client.ui_helpers import tree_from_dict
 from shared.game.building import BUILDING_TYPES, BuildingKind
 from shared.game.geometry import Position, Tile
@@ -84,6 +85,7 @@ class GameScene(scenes.Scene):
             return False
         self._hud.set_status("")
         self._refresh_sprites()
+        sounds.play(Sound.BUY) # also for selling, since that's money too
         return True
 
     def _show_action_rejection(self, reason: ActionRejection) -> None:
@@ -458,6 +460,7 @@ class GameScene(scenes.Scene):
     def _show_match_result(self, outcome: RoundOutcome, reason: str = "") -> None:
         self._match_finished = True
         title = "Victory" if outcome is RoundOutcome.WIN else "Defeat"
+        sounds.play(Sound.VICTORY if outcome is RoundOutcome.WIN else Sound.DEFEAT)
         menu_button = UIFlatButton(text="Main Menu", width=180, height=44)
         menu_button.push_handlers(on_click=self._on_main_menu_click)
 

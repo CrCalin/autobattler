@@ -9,9 +9,11 @@ from arcade import XYWH, SpriteList, Text, Texture, color, draw_circle_outline, 
 from arcade.math import get_angle_degrees
 from PIL import Image
 
+from client import sounds
 from client.constants import ENEMY_OUTLINE, FRIENDLY_OUTLINE
 from client.scenes.game_objects.board import Board
 from client.scenes.game_objects.units.unit_sprite import UnitHealthBars, UnitSprite
+from client.sounds import Sound
 from shared.game.constants import COMBAT_TICK_LIMIT, COMBAT_TICKS_PER_SECOND
 from shared.game.game_state import Attack, GameState
 from shared.game.geometry import Position, Tile
@@ -47,6 +49,13 @@ class Lunge(NamedTuple):
 _LUNGES = {
     UnitType.FIGHTER: Lunge(distance=6, duration=0.15),
     UnitType.TANK: Lunge(distance=10, duration=0.3),
+}
+
+_ATTACK_SOUNDS = {
+    UnitType.FIGHTER: Sound.SLASH,
+    UnitType.TANK: Sound.SLAM,
+    UnitType.MAGE: Sound.FIREBALL,
+    UnitType.RANGER: Sound.ARROW,
 }
 
 _SLASH_DURATION = 0.2
@@ -93,6 +102,7 @@ class CombatPlayback:
         self.mismatch_tick: int | None = None
         self.castle_hit_started: float | None = None
         self._castle_attackers: list[Unit] = []
+        self._castle_strikes_heard = 0
 
         # Load only once at the start of a round
         for index, units in enumerate(result.units):
@@ -151,6 +161,7 @@ class CombatPlayback:
 
     def _record_unit_hits(self, attacks: list[Attack]) -> None:
         for attacker, target in attacks:
+            sounds.play(_ATTACK_SOUNDS[attacker.unit_type])
             start = self._tile_to_position(attacker.get_board_tile())
             end = self._tile_to_position(target.get_board_tile())
             self._hits.append(
@@ -180,8 +191,12 @@ class CombatPlayback:
             self._castle_attackers = self._game_state.player(winner).units.copy()
             Random(self.result.round_number).shuffle(self._castle_attackers)
             self.castle_hit_started = self._elapsed
+        elapsed = self._elapsed - self.castle_hit_started
+        if self._castle_strikes_heard < len(self._castle_attackers) and elapsed >= self._castle_strikes_heard * _CASTLE_HIT_INTERVAL:
+            sounds.play(Sound.CASTLE_HIT)
+            self._castle_strikes_heard += 1
         last_strike_delay = (len(self._castle_attackers) - 1) * _CASTLE_HIT_INTERVAL
-        return self._elapsed - self.castle_hit_started >= last_strike_delay + _CASTLE_HIT_LIFETIME
+        return elapsed >= last_strike_delay + _CASTLE_HIT_LIFETIME
 
     def castle_damage_shown(self) -> int:
         if self.castle_hit_started is None:
