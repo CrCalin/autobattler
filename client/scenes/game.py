@@ -129,6 +129,10 @@ class GameScene(scenes.Scene):
         self._upgrade_panel.show(f"{building.KIND.name.title()} Lv. {building.level}", building.available_upgrades())
 
     def _select_shop_item(self, item: ShopItem) -> None:
+        if item is self._selected_item: # picking the same item again drops it
+            self._reset_action_selection()
+            return
+
         reason = self._shops.rejection_for(item, self._preparation.state)
         if reason is not None:
             self._show_action_rejection(reason)
@@ -295,7 +299,8 @@ class GameScene(scenes.Scene):
         return True
 
     def _handle_building_slot_click(self, slot: int) -> None:
-        if self._selected_item is None and slot in self._preparation.player.buildings:
+        already_selected = slot == self._selected_building_slot
+        if self._selected_item is None and slot in self._preparation.player.buildings and not already_selected:
             self._select_building(slot)
         else:
             self._reset_action_selection()
@@ -308,7 +313,7 @@ class GameScene(scenes.Scene):
                 self._reset_action_selection()
         elif self._selected_item is None:
             unit = self._preparation.state.board.unit_at(tile)
-            if unit is None:
+            if unit is None or unit is self._selected_unit: # clicking the same unit again deselects it
                 self._reset_action_selection()
             else:
                 self._select_unit(unit)
