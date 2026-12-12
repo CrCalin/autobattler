@@ -93,27 +93,29 @@ Read further in each subfolder's READMEs for more info.
 
 ### Calin ([CrCalin](https://github.com/CrCalin))
 
-Built the foundation of the game:
+Designed the game's architecture and built the first fully playable multiplayer version:
 
-- **Networking:** the server, the client connection, the events, authentication and matchmaking.
-- **Combat:** the round simulation, pathfinding, targeting, and the hash check that detects differences between client and server.
-- **Match flow:** unit placement, selling, undo, rounds, castle damage and the victory/defeat screen.
-- **Economy:** resources, income, upkeep, and the first versions of the building and upgrade systems.
-- **First content:** the Fighter and the Bank.
-- **Interface:** the game screen layout, health bars, team colors and the combat playback.
-- **Documentation:** the architecture description and the README in each folder.
+- **Networking:** the authoritative server, client connection, event-based communication, username authentication, matchmaking and match lobbies.
+- **Combat:** the deterministic, tick-based combat simulation, initial pathfinding implementation, targeting and attack resolution.
+- **Synchronization:** client-side combat simulation, per-tick hash validation to detect desynchronization and automatic resynchronization at the end of each round.
+- **Match flow:** preparation and combat phases, unit and building placement, selling, undo, server-side action validation, castle damage and victory/defeat conditions.
+- **Economy:** the resource system, round income, building production, unit upkeep and affordability checks
+- **Content and progression:** the unit, unit-upgrade and building, along with initial basic test implementation of Fighter unit, the Power Strike upgrade and the Bank building.
+- **Interface:** connection and authentication screens, main menu, battlefield, shops, upgrade panel, resource displays, health bars, level indicators, team colors and placement overlays.
+- **Combat visualization:** combat playback, unit movement, attack indicators, hit effects and castle damage animations.
+- **Documentation and tooling:** folder-specific READMEs, guide for adding new game content and a demo script for launching a server and two clients.
 
 ### Tudor ([TudorGabrielDanciu](https://github.com/TudorGabrielDanciu))
 
 Expanded the content and the interface, then refactored and fixed the code:
 
 - **Units:** the Tank, Mage and Ranger, their upgrade paths (including the Ranger's Sniper, which shoots the farthest enemy instead of the closest, and the Mage's area of effect damage and healing), and more upgrades for the Fighter.
-- **Buildings:** the Lumber Mill and the Mine, and upgrades for all the buildings (including the Bank's Barracks, which lowers the upkeep of every unit), which are kept from one round to the next.
-- **Interface:** tooltips with stats and descriptions, the resource and round display, shop prices with icons, and highlighted tiles when placing something.
-- **Controls:** keyboard shortcuts, the keybinds menu, and deselecting by clicking or pressing the key again.
+- **Buildings:** the Lumber Mill and the Mine, the upgrade system for buildings, and upgrades for all of them (including the Bank's Barracks, which lowers the upkeep of every unit), which are kept from one round to the next.
+- **Interface:** tooltips with stats, descriptions for units and buildings, the income per round of each resource, shop prices with icons, and highlighted tiles when placing something.
+- **Controls:** keyboard shortcuts, the keybinds menu and its button, and deselecting by clicking or pressing the key again.
 - **Combat visuals:** floating damage and healing numbers, mirrored enemy sprites, flying arrows and fireballs and melee attack animations.
-- **Refactoring:** `Tile` and `Position` types used across the project, shared code for units and buildings (upgrades, buying, selling, network messages), and cleanup of the unit, shop, login and menu code.
-- **Bug fixes:** a player getting stuck when their opponent disconnects, Tanks circling each other forever, and repeated login requests.
+- **Refactoring:** `Tile` and `Position` types used across the project, shared code for units and buildings (upgrades, buying, selling, network messages), a single tooltip class for both, and cleanup of the unit, game scene, shop, login, menu and server state code.
+- **Bug fixes:** a player getting stuck when their opponent disconnects, Tanks circling each other forever, projectiles missing moving units, and repeated login requests.
 - **Balance:** tuned the unit and upgrade numbers using simulated fights.
 
 ### Use of AI tools
