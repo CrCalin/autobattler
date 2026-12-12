@@ -198,6 +198,9 @@ class Unit(Upgradable):
     def _take_damage(self, damage: int) -> None:
         self._health -= damage
 
+    def heal(self, amount: int) -> None:
+        self._health = min(self._max_health, self._health + amount)
+
     def damage_to(self, target: Unit) -> int:
         return max(self._damage - target._defense, 1)
 

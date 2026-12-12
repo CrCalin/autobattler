@@ -208,6 +208,15 @@ class GameState:
             # This should be unreachable
             raise ValueError("Unit is not owned by any player")
 
+    def owner_of_unit(self, unit: Unit) -> PlayerState:
+        if unit in self._player1.units:
+            return self._player1
+        elif unit in self._player2.units:
+            return self._player2
+        else:
+            # This should be unreachable
+            raise ValueError("Unit is not owned by any player")
+
     def combat_hash(self) -> bytes:
         # Starting tiles identify units even after they move or are removed from the board.
         players = [

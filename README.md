@@ -106,7 +106,7 @@ Built the foundation of the game:
 
 Expanded the content and the interface, then refactored and fixed the code:
 
-- **Units:** the Tank, Mage and Ranger, their upgrade paths (including the Ranger's Sniper, which shoots the farthest enemy instead of the closest, and the Mage's area of effect damage), and more upgrades for the Fighter.
+- **Units:** the Tank, Mage and Ranger, their upgrade paths (including the Ranger's Sniper, which shoots the farthest enemy instead of the closest, and the Mage's area of effect damage and healing), and more upgrades for the Fighter.
 - **Buildings:** the Lumber Mill and the Mine, and upgrades for all the buildings (including the Bank's Barracks, which lowers the upkeep of every unit), which are kept from one round to the next.
 - **Interface:** tooltips with stats and descriptions, the resource and round display, shop prices with icons, and highlighted tiles when placing something.
 - **Controls:** keyboard shortcuts, the keybinds menu, and deselecting by clicking or pressing the key again.
