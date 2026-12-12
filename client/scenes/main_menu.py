@@ -6,8 +6,6 @@ import arcade.gui
 from queue import Empty
 
 class MainMenuScene(scenes.Scene):
-    _queueing: bool = False
-
     def _init_ui(self) -> None:
         anchor = arcade.gui.UIAnchorLayout()
 
@@ -38,6 +36,9 @@ class MainMenuScene(scenes.Scene):
         })
 
         self.ui.add(anchor)
+
+    def _init_game(self) -> None:
+        self._queueing = False
 
     def on_update(self, delta_time: float) -> None:
         while True:

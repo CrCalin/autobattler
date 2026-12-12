@@ -1,9 +1,6 @@
 import asyncio
 
 from server.client_info import ClientInfo
-from server.network import GameConnection
-from typing import TYPE_CHECKING
-
 from server.server_event import ServerEvent
 from shared.game.game_state import GameState
 from shared.network import MatchMadeEvent, OpponentLeftEvent
@@ -19,9 +16,10 @@ class Lobby:
 
 
 class ServerState:
-    _clients: dict[str, ClientInfo] = {}
-    _matchmaking_queue: list[str] = []
-    _lobbies: dict[ClientInfo, Lobby] = {}
+    def __init__(self) -> None:
+        self._clients: dict[str, ClientInfo] = {}
+        self._matchmaking_queue: list[str] = []
+        self._lobbies: dict[ClientInfo, Lobby] = {}
 
     def add_client(self, client: ClientInfo) -> None:
         if client.username is not None:

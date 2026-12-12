@@ -2,9 +2,8 @@
 
 Small, not exciting, but worth doing before the project is handed in.
 
-1. **Mutable state defined on the class.** `_clients`, `_matchmaking_queue` and `_lobbies` in [`ServerState`](./server/server_state.py), and `_queueing` in [`MainMenuScene`](./client/scenes/main_menu.py), are created on the class instead of in `__init__`, so every instance would share them. Move them into `__init__` (or `_init_game` for scenes). Also remove the two unused imports in `server_state.py`.
-2. **Clean up [`main_menu.py`](./client/scenes/main_menu.py)** like `authenticate.py`: the `match` with only `case _:`, the repeated block for joining and leaving the queue, and the import order.
-3. **Balance.** At equal gold, Fighters still beat Tanks, the Fighter upgrades are very strong, and the Mage is only good against Tanks. Tune the numbers in the unit files and re-run fights to compare.
+1. **Clean up [`main_menu.py`](./client/scenes/main_menu.py)** like `authenticate.py`: the `match` with only `case _:`, the repeated block for joining and leaving the queue, and the import order.
+2. **Balance.** At equal gold, Fighters still beat Tanks, the Fighter upgrades are very strong, and the Mage is only good against Tanks. Tune the numbers in the unit files and re-run fights to compare.
 
 ## TODO: Fun ideas
 
