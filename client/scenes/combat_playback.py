@@ -4,7 +4,8 @@ from dataclasses import dataclass
 from functools import cache
 from random import Random
 
-from arcade import XYWH, SpriteList, Text, Texture, color, draw_line, draw_texture_rect, draw_triangle_filled
+from arcade import XYWH, SpriteList, Text, Texture, color, draw_line, draw_text, draw_texture_rect, draw_triangle_filled, load_texture
+from arcade.math import get_angle_degrees
 from PIL import Image
 
 from client.constants import ENEMY_OUTLINE, FRIENDLY_OUTLINE
@@ -13,7 +14,7 @@ from client.scenes.game_objects.units.unit_sprite import UnitHealthBars, UnitSpr
 from shared.game.constants import COMBAT_TICK_LIMIT, COMBAT_TICKS_PER_SECOND
 from shared.game.game_state import Attack, GameState
 from shared.game.geometry import Position, Tile
-from shared.game.units.unit import Unit
+from shared.game.units.unit import Unit, UnitType
 from shared.network import FormationUnit, RoundOutcome, RoundResultEvent
 from shared.utils import clamp
 
@@ -32,6 +33,8 @@ _ARROW_HEAD_HALF_WIDTH = 3
 
 _DAMAGE_RISE_SPEED = 30
 _DAMAGE_UNIT_OFFSET = 3
+
+_PROJECTILE_FLIGHT_TIME = 0.15
 
 
 # I dont have to deal with shaders yippie
@@ -80,6 +83,10 @@ class CombatPlayback:
             "", 0, 0, font_size=6,
             font_name="Tiny5", anchor_x="center", anchor_y="center",
         )
+        self._unit_projectiles: dict[UnitType, Texture] = {
+            UnitType.RANGER: load_texture("client/assets/arrow.png"),
+            UnitType.MAGE: load_texture("client/assets/fireball.png"),
+        }
 
     def _load_units(self, player_index: int, units: list[FormationUnit]) -> None:
         player = self._game_state.player(player_index)
@@ -184,11 +191,16 @@ class CombatPlayback:
                 target = self._tile_to_position(destination)
                 # A move commits on the tick after its countdown reaches zero, so we're off by one with "total"
                 progress = (total - remaining + fraction) / (total + 1)
-                position = Position(
-                    position.x + (target.x - position.x) * progress, # linear interpolation,
-                    position.y + (target.y - position.y) * progress, # based on the progress of the movement
-                )
+                position = self._get_point_on_line(position, target, progress)
             sprite.position = position
+
+    @staticmethod
+    def _get_point_on_line(start_position: Position, end_position: Position, progress: float) -> Position:
+        """progress is a value from 0 to 1 depending on where the point is on the line from start to end"""
+        return Position(
+            start_position.x + (end_position.x - start_position.x) * progress, # linear interpolation,
+            start_position.y + (end_position.y - start_position.y) * progress, # based on the progress of the movement
+        )
 
     def _draw_unit_hits(self) -> None:
         for hit in self._hits:
@@ -208,7 +220,11 @@ class CombatPlayback:
 
             # draw attack arrow
             assert attacker.outline_color is not None
-            self._draw_arrow(hit.start, hit.end, attacker.outline_color, alpha)
+            texture = self._unit_projectiles.get(attacker.unit.unit_type)
+            if texture is not None:
+                self._draw_projectile(hit, age, texture)
+            else:
+                self._draw_arrow(hit.start, hit.end, attacker.outline_color, alpha)
 
     def _draw_damage_numbers(self) -> None:
         for hit in self._hits:
@@ -254,3 +270,13 @@ class CombatPlayback:
         draw_line(*start, base_x, base_y, tint, line_width=line_width)
         draw_triangle_filled(x, y, base_x - dy * head_half_width, base_y + dx * head_half_width,
                              base_x + dy * head_half_width, base_y - dx * head_half_width, tint) # math i did not do myself (wink wink)
+
+    @staticmethod
+    def _draw_projectile(hit: Hit, age: float, texture: Texture) -> None:
+        if age > _PROJECTILE_FLIGHT_TIME:
+            return
+
+        projectile_position = CombatPlayback._get_point_on_line(hit.start, hit.end, age / _PROJECTILE_FLIGHT_TIME)
+        projectile_angle = get_angle_degrees(*hit.start, *hit.end)
+
+        draw_texture_rect(texture, XYWH(*projectile_position, texture.width, texture.height), angle = projectile_angle, pixelated = True)
