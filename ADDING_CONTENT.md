@@ -1,11 +1,10 @@
 ## TODO: Unify units and buildings
 
-Units and buildings genuinely differ in where they live (a unit stands on a `Tile`, can be mirrored and moves; a building sits in a numbered slot) and what they do (fight vs. produce resources). Keep those differences. The items below are the same logic written twice, which should be shared. Items 1 to 3 belong together and change no game behaviour: check them with the combat hash test. Item 4 changes prices, so it should be its own step.
+Units and buildings genuinely differ in where they live (a unit stands on a `Tile`, can be mirrored and moves; a building sits in a numbered slot) and what they do (fight vs. produce resources). Keep those differences. The items below are the same logic written twice, which should be shared. Items 1 and 2 belong together and change no game behaviour: check them with the combat hash test. Item 3 changes prices, so it should be its own step.
 
-1. **Share the upgrade system.** [`Unit`](./shared/game/units/unit.py) and [`Building`](./shared/game/building.py) both define the same `upgrades` list, `level`, `available_upgrades()`, `apply_upgrades()` and `_apply_upgrade_effect()`. Move them into a parent class (for example `Upgradable` in [`upgrade.py`](./shared/game/upgrade.py)) that both inherit from, so each subclass only writes its own `_apply_upgrade_effect`.
-2. **Share buying upgrades in [`GameState`](./shared/game/game_state.py).** `_upgrade_unit` and `_upgrade_building` are almost identical, and "subtract each resource in the cost" is repeated in several places. Replace them with one `_buy_upgrade(player, thing, upgrade_id)` and a small `_pay(player, cost)` helper.
-3. **Make the network snapshots symmetrical.** [`FormationBuilding`](./shared/network.py) has `to_building()`, but units are still rebuilt by hand in [`Preparation`](./client/scenes/game_objects/preparation.py) and [`CombatPlayback`](./client/scenes/combat_playback.py). Give `FormationUnit` a matching `to_unit(tile, game_state)`, and add `from_unit()` / `from_building()` for the [server](./server/client_states/in_match.py) side, so capturing and restoring read the same for both.
-4. **Give units a resource cost dict like buildings.** Units cost a bare `COST` in gold, while buildings use `{Resource: amount}`. That is why the shop, `can_buy` and selling each need two versions. Switching units to a cost dict removes those special cases, but touches the shop, balance and server validation.
+1. **Share buying upgrades in [`GameState`](./shared/game/game_state.py).** `_upgrade_unit` and `_upgrade_building` are almost identical, and "subtract each resource in the cost" is repeated in several places. Replace them with one `_buy_upgrade(player, thing, upgrade_id)` and a small `_pay(player, cost)` helper.
+2. **Make the network snapshots symmetrical.** [`FormationBuilding`](./shared/network.py) has `to_building()`, but units are still rebuilt by hand in [`Preparation`](./client/scenes/game_objects/preparation.py) and [`CombatPlayback`](./client/scenes/combat_playback.py). Give `FormationUnit` a matching `to_unit(tile, game_state)`, and add `from_unit()` / `from_building()` for the [server](./server/client_states/in_match.py) side, so capturing and restoring read the same for both.
+3. **Give units a resource cost dict like buildings.** Units cost a bare `COST` in gold, while buildings use `{Resource: amount}`. That is why the shop, `can_buy` and selling each need two versions. Switching units to a cost dict removes those special cases, but touches the shop, balance and server validation.
 
 ## TODO: Bugs and cleanup
 
@@ -19,8 +18,6 @@ Small, not exciting, but worth doing before the project is handed in.
 ## TODO: Fun ideas
 
 ### Visuals (client only, so they can't cause a desync)
-
-1. **Floating damage numbers.** When a hit lands in the fight replay, show the damage (for example "-7") floating up from the target and fading out. [`CombatPlayback`](./client/scenes/combat_playback.py) already records every hit with its position and tick in `Hit`, and fades hit effects with `math.exp`. Good first one.
 2. **Flying projectiles.** Rangers and Mages use the same instant arrow line as melee units. Draw a small arrow or fireball that travels from the attacker to the target over the hit's lifetime, using the same linear interpolation that slides units between tiles in `_position_unit_sprites`.
 3. **Screen shake when a castle is hit.** Offset the camera by a small random amount that shrinks to zero over about half a second when the castle hit animation plays. A few lines in [`GameScene`](./client/scenes/game.py).
 4. **Sound effects.** Use `arcade.load_sound` and `arcade.play_sound` for hits, arrows, buying (a coin sound) and the Victory/Defeat screen. Free sound packs: kenney.nl, freesound.org. Put the files in `client/assets/`.

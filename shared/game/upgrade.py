@@ -1,5 +1,7 @@
+from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import Enum
+from typing import ClassVar
 
 from .player_state import Resource
 
@@ -36,3 +38,34 @@ class Upgrade:
     effects: str
     cost: dict[Resource, int]
     prerequisite: UpgradeId | None = None
+
+
+class Upgradable:
+    """Anything with an upgrade tree. Units and buildings both inherit from this."""
+    UPGRADES: ClassVar[dict[UpgradeId, Upgrade]] = {}
+
+    def __init__(self) -> None:
+        self.upgrades: list[UpgradeId] = [] # in the order they were bought
+
+    @property
+    def level(self) -> int:
+        return 1 + len(self.upgrades)
+
+    def available_upgrades(self) -> dict[UpgradeId, Upgrade]:
+        last_upgrade = self.upgrades[-1] if self.upgrades else None
+        return {
+            key: upgrade
+            for key, upgrade in self.UPGRADES.items()
+            if upgrade.prerequisite is last_upgrade and key not in self.upgrades
+        }
+
+    def apply_upgrades(self, upgrades: Sequence[UpgradeId]) -> None:
+        for upgrade in upgrades:
+            if upgrade not in self.available_upgrades():
+                raise ValueError(f"{upgrade.name} is unavailable for {type(self).__name__}")
+            self._apply_upgrade_effect(upgrade)
+            self.upgrades.append(upgrade)
+
+    def _apply_upgrade_effect(self, upgrade: UpgradeId) -> None:
+        """Each unit and building overrides this with its own effects."""
+        raise ValueError(f"{upgrade.name} has no effect defined for {type(self).__name__}")

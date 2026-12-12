@@ -1,9 +1,8 @@
 from enum import Enum
 from typing import ClassVar
-from collections.abc import Sequence
 
 from .player_state import Resource
-from .upgrade import Upgrade, UpgradeId
+from .upgrade import Upgradable, Upgrade, UpgradeId
 
 
 class BuildingKind(Enum):
@@ -13,38 +12,15 @@ class BuildingKind(Enum):
 
 
 # ClassVar means static class variable
-class Building:
+class Building(Upgradable):
     KIND: ClassVar[BuildingKind]
     COST: ClassVar[dict[Resource, int]]
     BASE_RESOURCE_INCOME: ClassVar[dict[Resource, int]] = {}
-    UPGRADES: ClassVar[dict[UpgradeId, Upgrade]] = {}
     DESCRIPTION: ClassVar[str] = ""
 
     def __init__(self) -> None:
-        self.upgrades: list[UpgradeId] = []
+        super().__init__()
         self.income: dict[Resource, int] = dict(self.BASE_RESOURCE_INCOME)
-
-    @property
-    def level(self) -> int:
-        return 1 + len(self.upgrades)
-
-    def available_upgrades(self) -> dict[UpgradeId, Upgrade]:
-        last_upgrade = self.upgrades[-1] if self.upgrades else None
-        return {
-            key: upgrade
-            for key, upgrade in self.UPGRADES.items()
-            if upgrade.prerequisite is last_upgrade and key not in self.upgrades
-        }
-
-    def apply_upgrades(self, upgrades: Sequence[UpgradeId]) -> None:
-        for upgrade in upgrades:
-            if upgrade not in self.available_upgrades():
-                raise ValueError(f"{upgrade.name} is unavailable for {self.KIND.name}")
-            self._apply_upgrade_effect(upgrade)
-            self.upgrades.append(upgrade)
-
-    def _apply_upgrade_effect(self, upgrade: UpgradeId) -> None:
-        raise ValueError(f"{upgrade.name} has no effect defined for {self.KIND.name}")
 
     def _add_income(self, resource: Resource, amount: int) -> None:
         self.income[resource] = self.income.get(resource, 0) + amount

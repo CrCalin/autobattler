@@ -1,6 +1,5 @@
 import math
 from collections import deque
-from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import IntEnum
 from functools import partial
@@ -8,7 +7,7 @@ from typing import ClassVar, TYPE_CHECKING
 
 from ..constants import BOARD_SIZE_X, BOARD_SIZE_Y, COMBAT_TICKS_PER_SECOND
 from ..geometry import Tile
-from ..upgrade import Upgrade, UpgradeId
+from ..upgrade import Upgradable
 from .actions import UnitAction
 
 if TYPE_CHECKING:
@@ -39,12 +38,11 @@ class _Action:
 _IDLE = _Action(UnitAction.IDLE)
 
 
-class Unit:
+class Unit(Upgradable):
     unit_type: ClassVar[UnitType]
     DESCRIPTION: ClassVar[str] = ""
     COST: ClassVar[int] # initial cost, in gold
     UPKEEP: ClassVar[int] # per turn, in gold
-    UPGRADES: ClassVar[dict[UpgradeId, Upgrade]] = {}
 
     # Stats, set by each subclass before calling super().__init__()
     _move_speed: int
@@ -65,37 +63,13 @@ class Unit:
     # Setup
 
     def __init__(self, tile: Tile, game_state: GameState) -> None:
+        super().__init__()
         self._tile = Tile(*tile)  # accepts a plain (x, y) tuple too
         self.starting_tile = self._tile
         self._game_state = game_state
         self._health = self._max_health
-        self.upgrades: list[UpgradeId] = []
         self._target: Unit | None = None
         self._action = _IDLE
-
-    # Upgrades
-
-    @property
-    def level(self) -> int:
-        return 1 + len(self.upgrades)
-
-    def available_upgrades(self) -> dict[UpgradeId, Upgrade]:
-        last_upgrade = self.upgrades[-1] if self.upgrades else None
-        return {
-            key: upgrade
-            for key, upgrade in self.UPGRADES.items()
-            if upgrade.prerequisite is last_upgrade and key not in self.upgrades
-        }
-
-    def apply_upgrades(self, upgrades: Sequence[UpgradeId]) -> None:
-        for upgrade in upgrades:
-            if upgrade not in self.available_upgrades():
-                raise ValueError(f"{upgrade.name} is unavailable for {self.unit_type.name}")
-            self._apply_upgrade_effect(upgrade)
-            self.upgrades.append(upgrade)
-
-    def _apply_upgrade_effect(self, upgrade: UpgradeId) -> None:
-        raise ValueError(f"{upgrade.name} has no effect defined for {self.unit_type.name}")
 
     # State
 
