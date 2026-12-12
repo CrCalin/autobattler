@@ -30,10 +30,10 @@ class Tank(Unit):
 
     def __init__(self, tile: Tile, game_state: GameState) -> None:
         self._move_speed = 15
-        self._range = 1
+        self._range = 1.5 # reaches diagonally, otherwise two Tanks can circle each other forever
 
-        self._attack_speed = 20
-        self._damage = 9
+        self._attack_speed = 22
+        self._damage = 8
 
         self._max_health = 200
         self._defense = 3

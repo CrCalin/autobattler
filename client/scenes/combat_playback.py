@@ -276,7 +276,9 @@ class CombatPlayback:
         if age > _PROJECTILE_FLIGHT_TIME:
             return
 
-        projectile_position = CombatPlayback._get_point_on_line(hit.start, hit.end, age / _PROJECTILE_FLIGHT_TIME)
-        projectile_angle = get_angle_degrees(*hit.start, *hit.end)
+        # Aim at where the target is drawn now, since it might be moving between tiles
+        end = Position(*hit.target.position)
+        projectile_position = CombatPlayback._get_point_on_line(hit.start, end, age / _PROJECTILE_FLIGHT_TIME)
+        projectile_angle = get_angle_degrees(*hit.start, *end)
 
         draw_texture_rect(texture, XYWH(*projectile_position, texture.width, texture.height), angle = projectile_angle, pixelated = True)
