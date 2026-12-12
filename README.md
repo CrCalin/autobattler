@@ -5,7 +5,7 @@
 A two-player online strategy game. Each round, both players secretly spend their resources on units, buildings and upgrades. Then the armies fight automatically, and the losing castle takes damage equal to the total level of the surviving enemy units. The first castle to reach 0 HP loses.
 
 - **4 units:** Fighter, Tank, Mage and Ranger, each with its own upgrade paths.
-- **3 buildings:** Bank (gold), Lumber Mill (wood) and Mine (iron), each with its own upgrades. A fully upgraded Mine also produces gems, which pay for the strongest unit upgrades.
+- **3 buildings:** Bank (gold), Lumber Mill (wood) and Mine (iron), each with its own upgrades. An upgraded Mine can also produce gems, which pay for the final upgrade of every path.
 - **Economy:** income every round, and an upkeep cost for every unit. Units you can't pay for are dismissed.
 - **Animated combat:** projectiles, melee attacks, explosions, healing beams, damage numbers, screen shake and sound effects.
 

@@ -1,7 +1,5 @@
 Game assets like sprites and such
 
-The `.pdn` files are the editable copies of the matching PNGs, in paint.net
-
 board.png - edited from https://cainos.itch.io/pixel-art-top-down-basic
 
 menu_base.png - from https://elvgames.itch.io/free-inventory-asset-pack
