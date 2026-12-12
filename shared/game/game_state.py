@@ -10,7 +10,7 @@ from msgspec import msgpack
 from shared.game.player_state import PlayerState, Resource
 if TYPE_CHECKING:
     from .units.unit import Unit, UnitType
-    from .upgrade import UpgradeId
+    from .upgrade import Upgradable, UpgradeId
 
 from .board_state import BoardState
 from .building import BUILDING_TYPES
@@ -97,15 +97,7 @@ class GameState:
     def _upgrade_unit(self, player: PlayerState, unit: Unit | None, upgrade_id: UpgradeId) -> ActionRejection | None:
         if unit is None or unit not in player.units:
             return ActionRejection.NO_UNIT_TO_UPGRADE
-        upgrade = unit.available_upgrades().get(upgrade_id)
-        if upgrade is None:
-            return ActionRejection.UPGRADE_UNAVAILABLE
-        if not player.can_afford(upgrade.cost):
-            return ActionRejection.NOT_ENOUGH_RESOURCES
-        unit.apply_upgrades((upgrade_id,))
-        for resource, amount in upgrade.cost.items():
-            player.resources[resource] -= amount
-        return None
+        return self._buy_upgrade(player, unit, upgrade_id)
 
     def _place_building(self, player: PlayerState, action: PlaceBuildingAction) -> ActionRejection | None:
         building_type = BUILDING_TYPES.get(action.kind)
@@ -117,8 +109,7 @@ class GameState:
             return ActionRejection.BUILDING_SLOT_OCCUPIED
         if not player.can_afford(building_type.COST):
             return ActionRejection.NOT_ENOUGH_RESOURCES
-        for resource, amount in building_type.COST.items():
-            player.resources[resource] -= amount
+        self._pay(player, building_type.COST)
         player.buildings[action.slot] = building_type()
         return None
 
@@ -129,15 +120,23 @@ class GameState:
         building = player.buildings.get(slot)
         if building is None:
             return ActionRejection.NO_BUILDING_TO_UPGRADE
-        upgrade = building.available_upgrades().get(upgrade_id)
+        return self._buy_upgrade(player, building, upgrade_id)
+
+    def _buy_upgrade(self, player: PlayerState, upgradable: Upgradable, upgrade_id: UpgradeId) -> ActionRejection | None:
+        """Used for both units and buildings."""
+        upgrade = upgradable.available_upgrades().get(upgrade_id)
         if upgrade is None:
             return ActionRejection.UPGRADE_UNAVAILABLE
         if not player.can_afford(upgrade.cost):
             return ActionRejection.NOT_ENOUGH_RESOURCES
-        building.apply_upgrades((upgrade_id,))
-        for resource, amount in upgrade.cost.items():
-            player.resources[resource] -= amount
+        upgradable.apply_upgrades((upgrade_id,))
+        self._pay(player, upgrade.cost)
         return None
+
+    @staticmethod
+    def _pay(player: PlayerState, cost: dict[Resource, int]) -> None:
+        for resource, amount in cost.items():
+            player.resources[resource] -= amount
 
     def _sell_building(self, player: PlayerState, slot: int) -> ActionRejection | None:
         if not 0 <= slot < BUILDING_COLUMNS * BUILDING_ROWS:
