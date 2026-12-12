@@ -1,9 +1,8 @@
 ## TODO: Unify units and buildings
 
-Units and buildings genuinely differ in where they live (a unit stands on a `Tile`, can be mirrored and moves; a building sits in a numbered slot) and what they do (fight vs. produce resources). Keep those differences. The items below are the same logic written twice, which should be shared. Item 1 changes no game behaviour: check it with the combat hash test. Item 2 changes prices, so it should be its own step.
+Units and buildings genuinely differ in where they live (a unit stands on a `Tile`, can be mirrored and moves; a building sits in a numbered slot) and what they do (fight vs. produce resources). Keep those differences. The item below is the same logic written twice, which should be shared.
 
-1. **Make the network snapshots symmetrical.** [`FormationBuilding`](./shared/network.py) has `to_building()`, but units are still rebuilt by hand in [`Preparation`](./client/scenes/game_objects/preparation.py) and [`CombatPlayback`](./client/scenes/combat_playback.py). Give `FormationUnit` a matching `to_unit(tile, game_state)`, and add `from_unit()` / `from_building()` for the [server](./server/client_states/in_match.py) side, so capturing and restoring read the same for both.
-2. **Give units a resource cost dict like buildings.** Units cost a bare `COST` in gold, while buildings use `{Resource: amount}`. That is why the shop, `can_buy` and selling each need two versions. Switching units to a cost dict removes those special cases, but touches the shop, balance and server validation.
+1. **Give units a resource cost dict like buildings.** Units cost a bare `COST` in gold, while buildings use `{Resource: amount}`. That is why the shop, `can_buy` and selling each need two versions. Switching units to a cost dict removes those special cases, but touches the shop, balance and server validation.
 
 ## TODO: Bugs and cleanup
 

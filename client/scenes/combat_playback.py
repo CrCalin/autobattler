@@ -13,7 +13,6 @@ from client.scenes.game_objects.units.unit_sprite import UnitHealthBars, UnitSpr
 from shared.game.constants import COMBAT_TICK_LIMIT, COMBAT_TICKS_PER_SECOND
 from shared.game.game_state import Attack, GameState
 from shared.game.geometry import Position, Tile
-from shared.game.units import UNIT_TYPES
 from shared.game.units.unit import Unit
 from shared.network import FormationUnit, RoundOutcome, RoundResultEvent
 from shared.utils import clamp
@@ -71,8 +70,8 @@ class CombatPlayback:
         self._castle_attackers: list[Unit] = []
 
         # Load only once at the start of a round
-        for index, formation in enumerate(result.formations):
-            self._load_formation(index, formation)
+        for index, units in enumerate(result.units):
+            self._load_units(index, units)
         self.buildings = tuple(
             {slot: entry.to_building() for slot, entry in side.items()}
             for side in result.buildings
@@ -82,13 +81,12 @@ class CombatPlayback:
             font_name="Tiny5", anchor_x="center", anchor_y="center",
         )
 
-    def _load_formation(self, player_index: int, formation: list[FormationUnit]) -> None:
+    def _load_units(self, player_index: int, units: list[FormationUnit]) -> None:
         player = self._game_state.player(player_index)
         outline = FRIENDLY_OUTLINE if player_index == self.result.player_index else ENEMY_OUTLINE
         flipped = False if player_index == self.result.player_index else True
-        for entry in formation:
-            unit = UNIT_TYPES[entry.unit_type](entry.tile, self._game_state)
-            unit.apply_upgrades(entry.upgrades)
+        for entry in units:
+            unit = entry.to_unit(self._game_state)
             self._game_state.add_unit(player, unit)
             sprite = UnitSprite(unit, outline, flipped)
             self._unit_sprites[unit] = sprite

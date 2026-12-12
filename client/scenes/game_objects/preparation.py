@@ -1,11 +1,9 @@
 from collections.abc import Sequence
 from copy import deepcopy
 
-from shared.game.building import BUILDING_TYPES
 from shared.game.game_state import GameState
 from shared.game.player_action import ActionRejection, PreparationAction
 from shared.game.player_state import PlayerState, Resource
-from shared.game.units import UNIT_TYPES
 from shared.network import RoundResultEvent
 
 
@@ -62,19 +60,15 @@ class Preparation:
 
         for resource, amount in result.resources.items():
             player.resources[Resource[resource]] = amount
-        self._restore_formation(player, result.player_index, result)
-        self._restore_formation(enemy, 1 - result.player_index, result)
+        self._restore_units(player, result.player_index, result)
+        self._restore_units(enemy, 1 - result.player_index, result)
         self._restore_buildings(player, result.player_index, result)
         self._restore_buildings(enemy, 1 - result.player_index, result)
 
-    def _restore_formation(self, player: PlayerState, server_index: int, result: RoundResultEvent) -> None:
-        for entry in result.formations[server_index]:
-            if entry.tile in result.dismissed_units[server_index]:
-                continue
-            tile = entry.tile.mirrored() if result.player_index == 1 else entry.tile
-            unit = UNIT_TYPES[entry.unit_type](tile, self._state)
-            unit.apply_upgrades(entry.upgrades)
-            self._state.add_unit(player, unit)
+    def _restore_units(self, player: PlayerState, server_index: int, result: RoundResultEvent) -> None:
+        for entry in result.units[server_index]:
+            if entry.tile not in result.dismissed_units[server_index]:
+                self._state.add_unit(player, entry.to_unit(self._state, mirrored=result.player_index == 1))
 
     def _restore_buildings(self, player: PlayerState, server_index: int, result: RoundResultEvent) -> None:
         for slot, entry in result.buildings[server_index].items():

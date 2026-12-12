@@ -2,9 +2,10 @@ from msgspec import Struct
 from enum import Enum
 
 from shared.game.building import Building, BuildingKind, BUILDING_TYPES
+from shared.game.game_state import GameState
 from shared.game.geometry import Tile
 from shared.game.player_action import ActionRejection, PreparationAction
-from shared.game.units.unit import UnitType
+from shared.game.units import UNIT_TYPES, Unit, UnitType
 from shared.game.upgrade import UpgradeId
 
 class EventBase(Struct, tag=True):
@@ -57,15 +58,32 @@ class FormationUnit(Struct):
     unit_type: UnitType
     upgrades: tuple[UpgradeId, ...] = ()
 
+    @staticmethod
+    def from_unit(unit: Unit) -> FormationUnit:
+        return FormationUnit(unit.get_board_tile(), unit.unit_type, tuple(unit.upgrades))
+
+    def to_unit(self, game_state: GameState, *, mirrored: bool = False) -> Unit:
+        """Rebuild the real unit, with its upgrades, from what the server sent."""
+        tile = self.tile.mirrored() if mirrored else self.tile
+        unit = UNIT_TYPES[self.unit_type](tile, game_state)
+        unit.apply_upgrades(self.upgrades)
+        return unit
+
+
 class FormationBuilding(Struct):
     building_kind: BuildingKind
     upgrades: tuple[UpgradeId, ...] = ()
+
+    @staticmethod
+    def from_building(building: Building) -> FormationBuilding:
+        return FormationBuilding(building.KIND, tuple(building.upgrades))
 
     def to_building(self) -> Building:
         """Rebuild the real building, with its upgrades, from what the server sent."""
         building = BUILDING_TYPES[self.building_kind]()
         building.apply_upgrades(self.upgrades)
         return building
+
 
 # Dismissed tiles in server board coordinates, for player 0 then player 1.
 type DismissedUnits = tuple[list[Tile], list[Tile]]
@@ -75,7 +93,7 @@ class RoundResultEvent(EventBase):
     round_number: int
     outcome: RoundOutcome
     # Player 0's units, then player 1's units, in server board coordinates.
-    formations: tuple[list[FormationUnit], list[FormationUnit]]
+    units: tuple[list[FormationUnit], list[FormationUnit]]
     resources: dict[str, int] # Resource names and amounts for the receiving player.
     # Player 0's buildings, then player 1's buildings, grouped by slots.
     buildings: tuple[dict[int, FormationBuilding], dict[int, FormationBuilding]]

@@ -55,28 +55,22 @@ class InMatchState(ClientStateBase):
     async def _play_round(self, lobby: Lobby, server_state: ServerState, round_number: int) -> None:
         state = lobby.game_state
         combat = await asyncio.to_thread(GameState.simulate_combat, state)
-        formations = (self._capture_formation(state.player(0)), self._capture_formation(state.player(1)))
+        units = (self._capture_units(state.player(0)), self._capture_units(state.player(1)))
         buildings = (self._capture_buildings(state.player(0)), self._capture_buildings(state.player(1)))
         if combat.winner is not None:
             loser = state.player(1 - combat.winner)
             loser.castle_health = max(0, loser.castle_health - combat.castle_damage)
 
         dismissed = self._finish_match_or_open_preparation(lobby, server_state)
-        await self._send_round_results(lobby, round_number, combat, formations, buildings, dismissed)
+        await self._send_round_results(lobby, round_number, combat, units, buildings, dismissed)
 
     @staticmethod
-    def _capture_formation(player: PlayerState) -> list[FormationUnit]:
-        return [
-            FormationUnit(unit.get_board_tile(), unit.unit_type, tuple(unit.upgrades))
-            for unit in player.units
-        ]
+    def _capture_units(player: PlayerState) -> list[FormationUnit]:
+        return [FormationUnit.from_unit(unit) for unit in player.units]
 
     @staticmethod
     def _capture_buildings(player: PlayerState) -> dict[int, FormationBuilding]:
-        return {
-            slot: FormationBuilding(building.KIND, tuple(building.upgrades))
-            for slot, building in player.buildings.items()
-        }
+        return {slot: FormationBuilding.from_building(building) for slot, building in player.buildings.items()}
 
     @staticmethod
     def _finish_match_or_open_preparation(lobby: Lobby, server_state: ServerState) -> DismissedUnits:
@@ -94,18 +88,18 @@ class InMatchState(ClientStateBase):
         return dismissed
 
     async def _send_round_results(
-        self, lobby: Lobby, round_number: int, combat: CombatResult, formations: UnitFormations,
+        self, lobby: Lobby, round_number: int, combat: CombatResult, units: UnitFormations,
         buildings: BuildingFormations, dismissed: DismissedUnits,
     ) -> None:
         state = lobby.game_state
-        first_result = self._make_round_result(state, round_number, combat, formations, buildings, dismissed, player_index=0)
-        second_result = self._make_round_result(state, round_number, combat, formations, buildings, dismissed, player_index=1)
+        first_result = self._make_round_result(state, round_number, combat, units, buildings, dismissed, player_index=0)
+        second_result = self._make_round_result(state, round_number, combat, units, buildings, dismissed, player_index=1)
         first_player, second_player = lobby.players
         await asyncio.gather(first_player.conn.send(first_result), second_player.conn.send(second_result))
 
     @staticmethod
     def _make_round_result(
-        state: GameState, round_number: int, combat: CombatResult, formations: UnitFormations,
+        state: GameState, round_number: int, combat: CombatResult, units: UnitFormations,
         buildings: BuildingFormations, dismissed_units: DismissedUnits, player_index: int,
     ) -> RoundResultEvent:
         if combat.winner is None:
@@ -119,7 +113,7 @@ class InMatchState(ClientStateBase):
         enemy = state.player(1 - player_index)
         resources = {resource.name: amount for resource, amount in player.resources.items()}
         return RoundResultEvent(
-            round_number, outcome, formations, resources, buildings, player_index, combat.tick_hashes,
+            round_number, outcome, units, resources, buildings, player_index, combat.tick_hashes,
             castle_damage=combat.castle_damage,
             castle_health=player.castle_health,
             enemy_castle_health=enemy.castle_health,
