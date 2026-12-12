@@ -11,9 +11,10 @@ from client.client_event import ClientEvent
 
 
 class GameWindow(arcade.Window):
-    def __init__(self) -> None:
+    def __init__(self, host_address: str = "ws://localhost:8765") -> None:
         super().__init__(WINDOW_WIDTH, WINDOW_HEIGHT, title="Autobattler", resizable=True, center_window=True, antialiasing=False)
         self.conn: GameConnection | None = None
+        self.host_address = host_address
 
         self.username: str | None = None
 
@@ -49,7 +50,7 @@ class GameWindow(arcade.Window):
 
     def _connection_handler(self) -> None:
         try:
-            with connect("ws://localhost:8765") as ws:
+            with connect(self.host_address) as ws:
                 self.conn = GameConnection(ws)
                 try:
                     self.conn.receive_all()

@@ -36,16 +36,15 @@ async def handle_client(ws: ServerConnection) -> None:
         await conn.close()
 
 
-async def _main() -> None:
+async def _main(port: int) -> None:
     host = "localhost"
-    port = 8765
 
     async with serve(handle_client, host, port) as server:
         print(f"Server started on port {port}.")
         await server.serve_forever()
 
-def run_server() -> None:
-    asyncio.run(_main())
+def run_server(port: int) -> None:
+    asyncio.run(_main(port))
 
 if __name__ == "__main__":
-    run_server()
+    run_server(8765)
