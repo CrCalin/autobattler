@@ -35,7 +35,8 @@ run_demo.bat
 
 `run_demo.bat` starts one server and two clients.
 
-If installing Arcade fails on Windows, it may need the Microsoft Visual C++ Build Tools.
+If installing Arcade fails on Windows, it may need the Microsoft Visual C++ Build Tools.<br>
+`winget install --id Microsoft.VisualStudio.2022.BuildTools --exact --override "--wait --passive --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"`
 
 **Linux / macOS**
 
