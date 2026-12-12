@@ -30,7 +30,7 @@ class Mage(Unit):
         self._range = 2.5
 
         self._attack_speed = 15
-        self._damage = 18
+        self._damage = 20
 
         self._max_health = 80
         self._defense = 0

@@ -8,7 +8,7 @@ from .unit import Unit, UnitType
 if TYPE_CHECKING:
     from ..game_state import GameState
 
-_DAMAGE_BONUS_POWER_STRIKE = 5
+_DAMAGE_BONUS_POWER_STRIKE = 2
 _DAMAGE_BONUS_DEFENSE_MELTER = 10
 
 class Fighter(Unit):

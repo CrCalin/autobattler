@@ -8,8 +8,8 @@ from .unit import Unit, UnitType
 if TYPE_CHECKING:
     from ..game_state import GameState
 
-_DAMAGE_BONUS_ARROWS_1 = 2
-_DAMAGE_BONUS_ARROWS_2 = 3
+_DAMAGE_BONUS_ARROWS_1 = 1
+_DAMAGE_BONUS_ARROWS_2 = 2
 _RANGE_BONUS_1 = 1
 _RANGE_BONUS_2 = 1
 

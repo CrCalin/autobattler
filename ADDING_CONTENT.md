@@ -1,9 +1,3 @@
-## TODO: Bugs and cleanup
-
-Small, not exciting, but worth doing before the project is handed in.
-
-1. **Balance.** At equal gold, Fighters still beat Tanks, the Fighter upgrades are very strong, and the Mage is only good against Tanks. Tune the numbers in the unit files and re-run fights to compare.
-
 ## TODO: Fun ideas
 
 ### Visuals (client only, so they can't cause a desync)

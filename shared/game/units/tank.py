@@ -33,7 +33,7 @@ class Tank(Unit):
         self._range = 1
 
         self._attack_speed = 20
-        self._damage = 7
+        self._damage = 9
 
         self._max_health = 200
         self._defense = 3
