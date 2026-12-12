@@ -213,13 +213,15 @@ class Unit:
         self.update_action(unavailable)
 
     def attack(self, target: Unit) -> None:
-        target._take_damage(self._damage)
+        target._take_damage(self.damage_to(target))
         if not self._in_range(target):
             self._target = None # This is a bandaid fix, but it works
 
     def _take_damage(self, damage: int) -> None:
-        damage = max(damage - self._defense, 1)
         self._health -= damage
+
+    def damage_to(self, target: Unit) -> int:
+        return max(self._damage - target._defense, 1)
 
     # Targeting
 

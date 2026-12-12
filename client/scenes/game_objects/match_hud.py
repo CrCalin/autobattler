@@ -52,7 +52,7 @@ class MatchHUD:
 
     def _init_controls_button(self) -> None:
         self._controls_button_rect = LBWH(self._castle_health_backgrounds[0].right + 4, GAME_HEIGHT - CONTROLS_BUTTON_SIDE - 2, CONTROLS_BUTTON_SIDE, CONTROLS_BUTTON_SIDE)
-        self._controls_button_icon = load_texture("client/assets/SIGMAWOLF.png")
+        self._controls_button_icon = load_texture("client/assets/controls.png")
         self.controls_button_center = Position(self._controls_button_rect.center_x, self._controls_button_rect.center_y)
         self.controls_button_size = Position(CONTROLS_BUTTON_SIDE, CONTROLS_BUTTON_SIDE)
 

@@ -1,9 +1,10 @@
 import math
+import random
 from dataclasses import dataclass
 from functools import cache
 from random import Random
 
-import arcade
+from arcade import XYWH, SpriteList, Text, Texture, color, draw_line, draw_texture_rect, draw_triangle_filled
 from PIL import Image
 
 from client.constants import ENEMY_OUTLINE, FRIENDLY_OUTLINE
@@ -19,7 +20,7 @@ from shared.utils import clamp
 
 
 _TIME_PER_TICK = 1 / COMBAT_TICKS_PER_SECOND
-_HIT_LIFETIME = 0.4
+_HIT_LIFETIME = 1
 _CASTLE_HIT_LIFETIME = 1
 _CASTLE_HIT_FADE_TIME = 0.5
 _CASTLE_HIT_INTERVAL = 0.2
@@ -30,13 +31,16 @@ _ARROW_WIDTH = 1
 _ARROW_HEAD_LENGTH = 6
 _ARROW_HEAD_HALF_WIDTH = 3
 
+_DAMAGE_RISE_SPEED = 30
+_DAMAGE_UNIT_OFFSET = 3
+
 
 # I dont have to deal with shaders yippie
 @cache # this caching is important
-def _flash_texture(texture: arcade.Texture) -> arcade.Texture:
+def _flash_texture(texture: Texture) -> Texture:
     image = Image.new("RGBA", texture.image.size, "white")
     image.putalpha(texture.image.convert("RGBA").getchannel("A"))
-    return arcade.Texture(image)
+    return Texture(image)
 
 
 @dataclass
@@ -44,6 +48,8 @@ class Hit:
     tick: int
     attacker: UnitSprite
     target: UnitSprite
+    damage: int
+    drift: int
     start: Position
     end: Position
 
@@ -52,7 +58,7 @@ class CombatPlayback:
     def __init__(self, result: RoundResultEvent) -> None:
         self.result = result
         self._game_state = GameState()
-        self._sprites = arcade.SpriteList[UnitSprite]()
+        self._sprites = SpriteList[UnitSprite]()
         self._unit_sprites: dict[Unit, UnitSprite] = {}
         self._health_bars = UnitHealthBars()
 
@@ -70,6 +76,10 @@ class CombatPlayback:
         self.buildings = tuple(
             {slot: entry.to_building() for slot, entry in side.items()}
             for side in result.buildings
+        )
+        self._damage_text = Text(
+            "", 0, 0, font_size=6,
+            font_name="Tiny5", anchor_x="center", anchor_y="center",
         )
 
     def _load_formation(self, player_index: int, formation: list[FormationUnit]) -> None:
@@ -116,7 +126,12 @@ class CombatPlayback:
         for attacker, target in attacks:
             start = self._tile_to_position(attacker.get_board_tile())
             end = self._tile_to_position(target.get_board_tile())
-            self._hits.append(Hit(self._ticks, self._unit_sprites[attacker], self._unit_sprites[target], start, end))
+            self._hits.append(
+                Hit(
+                self._ticks, self._unit_sprites[attacker], self._unit_sprites[target],
+                attacker.damage_to(target), round(random.uniform(-20, 20)), start, end
+                )
+            )
 
     def _remove_defeated_sprites(self) -> None:
         for sprite in tuple(self._sprites):
@@ -157,6 +172,7 @@ class CombatPlayback:
         self._sprites.draw(pixelated=True)
         self._draw_unit_hits()
         self._health_bars.draw(self._sprites)
+        self._draw_damage_numbers()
         self._draw_castle_hits(castle_center, enemy_castle_center)
 
     def _position_unit_sprites(self) -> None:
@@ -183,14 +199,33 @@ class CombatPlayback:
             FADE_TIME = 0.07 # the time it takes the expoential decay to reach 1/e * MAX_OPACITY
                              # higher means slower decay
             alpha = round(MAX_OPACITY * math.exp(-age / FADE_TIME))
+
+            # flash attacker and target
             attacker = hit.attacker
-            attacker_rect = arcade.XYWH(attacker.center_x, attacker.center_y, attacker.width, attacker.height)
-            arcade.draw_texture_rect(_flash_texture(attacker.base_texture), attacker_rect, color=arcade.color.WHITE, alpha=alpha, pixelated=True)
+            attacker_rect = XYWH(attacker.center_x, attacker.center_y, attacker.width, attacker.height)
+            draw_texture_rect(_flash_texture(attacker.base_texture), attacker_rect, color=color.WHITE, alpha=alpha, pixelated=True)
             target = hit.target
-            target_rect = arcade.XYWH(target.center_x, target.center_y, target.width, target.height)
-            arcade.draw_texture_rect(_flash_texture(target.base_texture), target_rect, color=arcade.color.RED, alpha=alpha, pixelated=True)
+            target_rect = XYWH(target.center_x, target.center_y, target.width, target.height)
+            draw_texture_rect(_flash_texture(target.base_texture), target_rect, color=color.RED, alpha=alpha, pixelated=True)
+
+            # draw attack arrow
             assert attacker.outline_color is not None
             self._draw_arrow(hit.start, hit.end, attacker.outline_color, alpha)
+
+    def _draw_damage_numbers(self) -> None:
+        for hit in self._hits:
+            age = max(0.0, self._elapsed - hit.tick * _TIME_PER_TICK)
+
+            x = hit.end.x + hit.drift * age
+            y = (hit.end.y + _DAMAGE_UNIT_OFFSET) + _DAMAGE_RISE_SPEED * age
+            # alpha goes form 255 to 0, hit is removed once age reaches _HIT_LIFETIME
+            alpha = round((1 - age / _HIT_LIFETIME) * 255)
+
+            self._damage_text.text = str(hit.damage)
+            self._damage_text.x = x
+            self._damage_text.y = y
+            self._damage_text.color = (100, 0, 0, alpha)
+            self._damage_text.draw()
 
     def _draw_castle_hits(self, castle_center: Position, enemy_castle_center: Position) -> None:
         if self.castle_hit_started is None:
@@ -218,6 +253,6 @@ class CombatPlayback:
         head_length = _ARROW_HEAD_LENGTH * head_half_width / _ARROW_HEAD_HALF_WIDTH
         base_x, base_y = x - dx * head_length, y - dy * head_length
         tint = (*color, alpha)
-        arcade.draw_line(*start, base_x, base_y, tint, line_width=line_width)
-        arcade.draw_triangle_filled(x, y, base_x - dy * head_half_width, base_y + dx * head_half_width,
-                                    base_x + dy * head_half_width, base_y - dx * head_half_width, tint) # math i did not do myself (wink wink)
+        draw_line(*start, base_x, base_y, tint, line_width=line_width)
+        draw_triangle_filled(x, y, base_x - dy * head_half_width, base_y + dx * head_half_width,
+                             base_x + dy * head_half_width, base_y - dx * head_half_width, tint) # math i did not do myself (wink wink)
