@@ -1,3 +1,79 @@
+# Autobattler
+
+**Repository: https://github.com/CrCalin/autobattler**
+
+A two-player online strategy game. Each round, both players secretly spend their resources on units, buildings and upgrades. Then the armies fight automatically, and the losing castle takes damage equal to the total level of the surviving enemy units. The first castle to reach 0 HP loses.
+
+- **4 units:** Fighter, Tank, Mage and Ranger, each with its own upgrade paths.
+- **3 buildings:** Bank (gold), Lumber Mill (wood) and Mine (iron), each with two upgrades.
+- **Economy:** income every round, and an upkeep cost for every unit. Units you can't pay for are dismissed.
+
+| Preparation | Combat |
+|---|---|
+| ![Preparation phase](docs/preparation.jpg) | ![Combat phase](docs/combat.jpg) |
+
+## Technologies
+
+- **Python 3.14**
+- **[Arcade](https://api.arcade.academy/)** (on top of pyglet): window, graphics and input
+- **[websockets](https://websockets.readthedocs.io/)**: communication between the server and the clients
+- **[msgspec](https://jcristharif.com/msgspec/)**: typed messages, encoded as MessagePack
+- **[Pillow](https://pillow.readthedocs.io/)**: sprite processing (outlines, mirrored sprites)
+
+## How to run
+
+Requires **Python 3.14 or newer**. Run all the commands from the project folder.
+
+**Windows**
+
+```
+py -3.14 -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements.txt
+run_demo.bat
+```
+
+`run_demo.bat` starts one server and two clients.
+
+If installing Arcade fails on Windows, it may need the Microsoft Visual C++ Build Tools.
+
+**Linux / macOS**
+
+```
+python3.14 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+```
+
+Then start the server and two clients, each in its own terminal (with the environment activated):
+
+```
+python main.py server
+python main.py client
+python main.py client
+```
+
+The server runs on `localhost:8765`, so both clients must be on the same computer as the server.
+
+## How to play
+
+1. Log in on each client with a different username (4 to 32 letters, digits or `_`).
+2. Click **Queue** on both clients. The match starts once two players are in the queue.
+3. Pick a unit or building from the shop, then click a free tile on your side to place it.
+4. Click one of your units or buildings to see its stats, upgrade it or sell it.
+5. Press **Ready**. The fight starts when both players are ready.
+
+| Key | Action |
+|---|---|
+| `1`–`7` | Pick from the shop |
+| `Esc` | Cancel the selection |
+| `Ctrl+Z` | Undo |
+| `S` | Sell |
+| `Enter` | Ready |
+| `H` | Show the keybinds |
+
+## Architecture
+
 The architecture is simple in concept:
 - `shared/` = logic of the game and other shared code
 - `server/` = server that connects players and hosts lobbies
@@ -12,4 +88,45 @@ The server's networking is AsyncIO, to support multiple clients without creating
 
 Read further in each subfolder's READMEs for more info.
 
-Requires python 3.14+
+## Individual contributions
+
+### Calin ([CrCalin](https://github.com/CrCalin))
+
+Built the foundation of the game:
+
+- **Networking:** the server, the client connection, the events, authentication and matchmaking.
+- **Combat:** the round simulation, pathfinding, targeting, and the hash check that detects differences between client and server.
+- **Match flow:** unit placement, selling, undo, rounds, castle damage and the victory/defeat screen.
+- **Economy:** resources, income, upkeep, and the first versions of the building and upgrade systems.
+- **First content:** the Fighter and the Bank.
+- **Interface:** the game screen layout, health bars, team colors and the combat playback.
+- **Documentation:** the architecture description and the README in each folder.
+
+### Tudor ([TudorGabrielDanciu](https://github.com/TudorGabrielDanciu))
+
+Expanded the content and the interface, then refactored and fixed the code:
+
+- **Units:** the Tank, Mage and Ranger, their upgrade paths (including the Ranger's Sniper, which shoots the farthest enemy instead of the closest), and more upgrades for the Fighter.
+- **Buildings:** the Lumber Mill and the Mine, and upgrades for all the buildings, which are kept from one round to the next.
+- **Interface:** tooltips with stats and descriptions, the resource and round display, shop prices with icons, and highlighted tiles when placing something.
+- **Controls:** keyboard shortcuts, the keybinds menu, and deselecting by clicking or pressing the key again.
+- **Combat visuals:** floating damage numbers, mirrored enemy sprites, flying arrows and fireballs, melee attack animations, and screen shake when a castle is hit.
+- **Refactoring:** `Tile` and `Position` types used across the project, shared code for units and buildings (upgrades, buying, selling, network messages), and cleanup of the unit, shop, login and menu code.
+- **Bug fixes:** a player getting stuck when their opponent disconnects, Tanks circling each other forever, and repeated login requests.
+- **Balance:** tuned the unit and upgrade numbers using simulated fights.
+
+### Use of AI tools
+
+We used AI assistants during development. On Tudor's side, Claude Code was used for explanations, code review, debugging and testing, and it also wrote part of the code, especially the refactoring, the bug fixes, the balance changes, the melee attack animations and the screen shake, as well as this README.
+
+## Difficulties and solutions
+
+- **The client and the server could disagree about a fight.** Both simulate the same combat, so any small difference changes the result. We made the simulation deterministic, compare a hash of the game state at every tick, and resynchronize the client at the end of each round.
+- **Two units could move into the same tile.** Units now reserve the tile they are moving to, and clear priority rules decide who gets it.
+- **Building upgrades were lost between rounds.** The round result didn't include them, and `Building` objects can't be sent over the network directly. The server now sends a simple description (kind and upgrades), and the client rebuilds the building from it.
+- **Units and buildings had the same logic written twice.** Upgrades, buying, selling and network messages each had two versions. We moved the common part into a shared parent class and shared functions.
+- **Two Tanks could circle each other forever.** They couldn't attack diagonally, so when they were diagonal to each other, both stepped aside at the same moment and ended up diagonal again. We noticed it while playing, found the cause by simulating every starting position, and fixed it by letting Tanks reach diagonally.
+- **Projectiles missed moving units.** They flew to the tile where the target was when the shot was fired. Now they follow the place where the target is drawn.
+- **A player got stuck if their opponent disconnected.** The server only removed the player who left. Now it ends the match and tells the other player that they won.
+- **Coordinates were confusing.** Board tiles and screen pixels were both plain `(x, y)` pairs. We replaced them with two separate types, `Tile` and `Position`.
+- **Some units and upgrades were much too strong.** Fighters won 97% of simulated fights against Tanks at equal gold. We simulated hundreds of fights for each matchup and adjusted the damage numbers, which made that matchup roughly even.
