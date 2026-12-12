@@ -51,7 +51,12 @@ class MatchHUD:
         ]
 
     def _init_controls_button(self) -> None:
-        self._controls_button_rect = LBWH(self._castle_health_backgrounds[0].right + 4, GAME_HEIGHT - CONTROLS_BUTTON_SIDE - 2, CONTROLS_BUTTON_SIDE, CONTROLS_BUTTON_SIDE)
+        # Centered under the enemy castle's health, between the two columns of building slots.
+        enemy_health = self._castle_health_backgrounds[1]
+        self._controls_button_rect = LBWH(
+            enemy_health.center_x - CONTROLS_BUTTON_SIDE / 2, enemy_health.bottom - CONTROLS_BUTTON_SIDE - 2,
+            CONTROLS_BUTTON_SIDE, CONTROLS_BUTTON_SIDE,
+        )
         self._controls_button_icon = load_texture("client/assets/controls.png")
         self.controls_button_center = Position(self._controls_button_rect.center_x, self._controls_button_rect.center_y)
         self.controls_button_size = Position(CONTROLS_BUTTON_SIDE, CONTROLS_BUTTON_SIDE)

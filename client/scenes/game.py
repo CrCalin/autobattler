@@ -537,7 +537,7 @@ class GameScene(scenes.Scene):
 
     def _draw_keybinds_menu(self) -> None:
         if self._showing_keybinds:
-            self._tooltip.draw(KEYBINDS, self._hud.controls_button_center, self._hud.controls_button_size)
+            self._tooltip.draw(KEYBINDS, self._hud.controls_button_center, self._hud.controls_button_size, below=True)
             self._hud.highlight_controls_button()
 
     def _draw_preparation_controls(self, player: PlayerState) -> None:
