@@ -25,6 +25,7 @@ _HIT_LIFETIME = 1
 _CASTLE_HIT_LIFETIME = 1
 _CASTLE_HIT_FADE_TIME = 0.5
 _CASTLE_HIT_INTERVAL = 0.2
+_CASTLE_SHAKE_TIME = 0.2
 _CASTLE_ARROW_WIDTH = 3
 _CASTLE_ARROW_BASE_TINT = 0.55
 _CASTLE_ARROW_FULL_TINT_LEVEL = 5
@@ -192,6 +193,15 @@ class CombatPlayback:
                 break
             damage += attacker.level
         return damage
+
+    def shake_strength(self) -> float:
+        """How hard the screen shakes: 1 when a castle is struck, fading to 0."""
+        if self.castle_hit_started is None:
+            return 0.0
+        elapsed = self._elapsed - self.castle_hit_started
+        last_strike = min(int(elapsed / _CASTLE_HIT_INTERVAL), len(self._castle_attackers) - 1)
+        age = elapsed - last_strike * _CASTLE_HIT_INTERVAL
+        return max(0.0, 1 - age / _CASTLE_SHAKE_TIME)
 
     def draw(self, castle_center: Position, enemy_castle_center: Position) -> None:
         self._position_unit_sprites()

@@ -1,3 +1,5 @@
+import random
+
 from arcade import LBWH, MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, Sprite, SpriteList, draw_rect_filled, key, load_texture
 from arcade.gui import UIAnchorLayout, UIBoxLayout, UIFlatButton, UILabel, UIOnClickEvent
 from websockets import ConnectionClosed
@@ -33,6 +35,9 @@ _SHOP_HOTKEYS = {
     key.KEY_6: BuildingKind.MINE, key.NUM_6: BuildingKind.MINE,
     key.KEY_7: BuildingKind.MILL, key.NUM_7: BuildingKind.MILL,
 }
+
+_SHAKE_SIZE = 3 # in pixels
+
 
 def _readable(name: str) -> str:
     return name.replace("_", " ")
@@ -345,6 +350,19 @@ class GameScene(scenes.Scene):
         for event in conn.poll():
             self._handle_network_event(event)
         self._advance_playback(delta_time)
+        self._shake_camera(self._playback.shake_strength() if self._playback is not None else 0.0)
+
+    def _shake_camera(self, strength: float) -> None:
+        """Move the camera randomly around the center. A strength of 0 puts it back."""
+        size = _SHAKE_SIZE * strength
+        self._camera.position = (
+            GAME_WIDTH / 2 + random.uniform(-size, size),
+            GAME_HEIGHT / 2 + random.uniform(-size, size),
+        )
+
+    def on_hide_view(self) -> None:
+        super().on_hide_view()
+        self._shake_camera(0.0) # reset the camera after every scene
 
     def _handle_network_event(self, event: Event) -> None:
         if isinstance(event, (ReadyResultEvent, RoundResultEvent)) and event.round_number != self._round_number:
