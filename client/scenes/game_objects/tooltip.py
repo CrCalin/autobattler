@@ -11,7 +11,7 @@ class Tooltip:
     def __init__(self) -> None:
         self._text = Text(
             "", 0, 0, font_name="Tiny5", font_size=6,
-            anchor_x="left", anchor_y="bottom", multiline=True, width=80,
+            anchor_x="left", anchor_y="bottom", multiline=True, width=120,
         )
 
     def draw(self, stat_lines: list[str], center: Position, size: Position) -> None:

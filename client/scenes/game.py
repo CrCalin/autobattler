@@ -3,7 +3,7 @@ from arcade.gui import UIAnchorLayout, UIBoxLayout, UIFlatButton, UILabel, UIOnC
 from websockets import ConnectionClosed
 
 from client import scenes
-from client.constants import GAME_HEIGHT, GAME_WIDTH, INACTIVE_AREA_TINT
+from client.constants import GAME_HEIGHT, GAME_WIDTH, KEYBINDS, INACTIVE_AREA_TINT
 from client.scenes.combat_playback import CombatPlayback
 from client.scenes.game_objects.battlefield import BUILDING_SLOT_SIZE, Battlefield
 from client.scenes.game_objects.board import TILE_SIZE, Board
@@ -52,6 +52,7 @@ class GameScene(scenes.Scene):
         self._selected_unit: Unit | None = None
         self._selected_building_slot: int | None = None
         self._selling = False
+        self._showing_keybinds = False
 
         # Game objects
         self._background = SpriteList[Sprite]()
@@ -154,6 +155,9 @@ class GameScene(scenes.Scene):
             self._reset_action_selection()
             self._selling = selling
 
+    def _toggle_keybinds(self) -> None:
+        self._showing_keybinds = not self._showing_keybinds
+
     def _is_online(self) -> bool:
         """Offline games (the debug shortcut on the login screen) have no Ready button."""
         return self._game.username is not None
@@ -165,6 +169,9 @@ class GameScene(scenes.Scene):
         return not (self._match_finished or self._ready_pending or self._preparation.player.ready)
 
     def on_key_press(self, symbol: int, modifiers: int) -> None:
+        if symbol == key.H:
+            self._toggle_keybinds()
+            return
         if not self._can_edit():
             return
 
@@ -181,6 +188,16 @@ class GameScene(scenes.Scene):
                 self._select_shop_item(_SHOP_HOTKEYS[symbol])
 
     def on_mouse_press(self, x: int, y: int, button: int, modifiers: int) -> None:
+        world_x, world_y, _ = self._camera.unproject((x, y))
+        position = Position(world_x, world_y)
+
+        # Keybinds menu can be shown in any stage
+        if button == MOUSE_BUTTON_LEFT:
+            control = self._hud.control_at(position, online=self._is_online())
+            if control is PreparationControl.KEYBINDS:
+                self._toggle_keybinds()
+                return
+
         if not self._can_edit():
             return
         if button == MOUSE_BUTTON_RIGHT:
@@ -188,9 +205,6 @@ class GameScene(scenes.Scene):
             return
         if button != MOUSE_BUTTON_LEFT:
             return
-
-        world_x, world_y, _ = self._camera.unproject((x, y))
-        position = Position(world_x, world_y)
 
         if self._try_press_control(position) or self._try_select_shop_item(position):
             return
@@ -451,6 +465,8 @@ class GameScene(scenes.Scene):
         if self._playback is None:
             self._battlefield.draw_opponent_preview_overlay()
         self._draw_selection()
+        self._hud.draw_controls_button()
+        self._draw_keybinds_menu()
 
         # Bottom panel
         self._upgrade_panel.draw(player, UNAFFORDABLE_SHOP_TINT)
@@ -513,6 +529,11 @@ class GameScene(scenes.Scene):
             building = self._preparation.player.buildings[self._selected_building_slot]
             center = self._battlefield.get_slot_position(self._selected_building_slot)
             self._tooltip.draw(building.stat_lines(), center, BUILDING_SLOT_SIZE)
+
+    def _draw_keybinds_menu(self) -> None:
+        if self._showing_keybinds:
+            self._tooltip.draw(KEYBINDS, self._hud.controls_button_center, self._hud.controls_button_size)
+            self._hud.highlight_controls_button()
 
     def _draw_preparation_controls(self, player: PlayerState) -> None:
         editing = not self._ready_pending and not player.ready

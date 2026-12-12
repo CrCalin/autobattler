@@ -1,10 +1,10 @@
 import math
 from enum import Enum, auto
 
-from arcade import LBWH, Sprite, SpriteList, Text, Texture, color, draw_rect_filled, draw_rect_outline, draw_texture_rect
+from arcade import LBWH, XYWH, Sprite, SpriteList, Text, Texture, color, draw_rect_filled, draw_rect_outline, load_texture, draw_texture_rect
 from arcade.types import Rect
 
-from client.constants import ENEMY_OUTLINE, FRIENDLY_OUTLINE, GAME_HEIGHT, GAME_WIDTH, GOLD_COLOR
+from client.constants import ENEMY_OUTLINE, FRIENDLY_OUTLINE, GAME_HEIGHT, GAME_WIDTH, CONTROLS_BUTTON_SIDE, GOLD_COLOR
 from shared.game.constants import CASTLE_MAX_HEALTH
 from shared.game.geometry import Position
 from shared.game.player_state import PlayerState, Resource
@@ -15,6 +15,7 @@ class PreparationControl(Enum):
     READY = auto()
     UNDO = auto()
     SELL = auto()
+    KEYBINDS = auto()
 
 
 class MatchHUD:
@@ -24,6 +25,7 @@ class MatchHUD:
     ) -> None:
         self._resource_icons = resource_icons
         self._init_castle_health(side_width)
+        self._init_controls_button()
         resource_panel = Sprite(
             "client/assets/resource_panel.png",
             scale=1,
@@ -47,6 +49,12 @@ class MatchHUD:
             Text("", bar.center_x, bar.bottom - 7, font_size=6, font_name="Tiny5", anchor_x="center", anchor_y="center")
             for bar in self._castle_health_bars
         ]
+
+    def _init_controls_button(self) -> None:
+        self._controls_button_rect = LBWH(self._castle_health_backgrounds[0].right + 4, GAME_HEIGHT - CONTROLS_BUTTON_SIDE - 2, CONTROLS_BUTTON_SIDE, CONTROLS_BUTTON_SIDE)
+        self._controls_button_icon = load_texture("client/assets/SIGMAWOLF.png")
+        self.controls_button_center = Position(self._controls_button_rect.center_x, self._controls_button_rect.center_y)
+        self.controls_button_size = Position(CONTROLS_BUTTON_SIDE, CONTROLS_BUTTON_SIDE)
 
     def _init_preparation_controls(self, panel_right: float) -> None:
         self._ready_button = LBWH(panel_right - 39, 5, 34, 9)
@@ -98,6 +106,8 @@ class MatchHUD:
             return PreparationControl.UNDO
         if self._sell_button.point_in_rect(position):
             return PreparationControl.SELL
+        if self._controls_button_rect.point_in_rect(position):
+            return PreparationControl.KEYBINDS
         return None
 
     def set_ready_label(self, text: str) -> None:
@@ -114,6 +124,13 @@ class MatchHUD:
     def draw_castle_health(self, friendly_health: int, enemy_health: int) -> None:
         self._draw_castle_health_bar(0, friendly_health, FRIENDLY_OUTLINE)
         self._draw_castle_health_bar(1, enemy_health, ENEMY_OUTLINE)
+
+    def draw_controls_button(self) -> None:
+        draw_texture_rect(self._controls_button_icon, self._controls_button_rect, pixelated=True)
+
+    def highlight_controls_button(self) -> None:
+        rect = self._controls_button_rect
+        draw_rect_outline(XYWH(rect.center_x, rect.center_y, CONTROLS_BUTTON_SIDE + 2, CONTROLS_BUTTON_SIDE + 2), color.WHITE)
 
     def _draw_castle_health_bar(self, index: int, health: int, fill_color: tuple[int, int, int]) -> None:
         bar = self._castle_health_bars[index]
