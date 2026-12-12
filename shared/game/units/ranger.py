@@ -10,6 +10,8 @@ if TYPE_CHECKING:
 
 _DAMAGE_BONUS_ARROWS_1 = 1
 _DAMAGE_BONUS_ARROWS_2 = 2
+_DAMAGE_BONUS_ARROWS_3 = 2
+_ATTACK_SPEED_BONUS_HASTE = 0.67 # multiplies the ticks between attacks
 _RANGE_BONUS_1 = 1
 _RANGE_BONUS_2 = 1
 
@@ -22,6 +24,8 @@ class Ranger(Unit):
         UpgradeId.RANGER_ARROWS_1: Upgrade("Sharp Arrows", f"+{_DAMAGE_BONUS_ARROWS_1} dmg", {Resource.WOOD: 2}),
         UpgradeId.RANGER_RANGE_1: Upgrade("Longbow", f"+{_RANGE_BONUS_1} range", {Resource.WOOD: 2}),
         UpgradeId.RANGER_ARROWS_2: Upgrade("Sharp Arrows 2", f"+{_DAMAGE_BONUS_ARROWS_2} dmg", {Resource.IRON: 2}, prerequisite = UpgradeId.RANGER_ARROWS_1),
+        UpgradeId.RANGER_HASTE: Upgrade("Rapid Fire", f"+{int(round((1 - _ATTACK_SPEED_BONUS_HASTE) * 100))}% a_spd", {Resource.WOOD: 2}, prerequisite = UpgradeId.RANGER_ARROWS_1),
+        UpgradeId.RANGER_ARROWS_3: Upgrade("Sharp Arrows 3", f"+{_DAMAGE_BONUS_ARROWS_3} dmg", {Resource.GEMS: 1}, prerequisite = UpgradeId.RANGER_ARROWS_2),
         UpgradeId.RANGER_RANGE_2: Upgrade("Longbow 2", f"+{_RANGE_BONUS_2} range", {Resource.WOOD: 3}, prerequisite = UpgradeId.RANGER_RANGE_1),
         UpgradeId.RANGER_SNIPER: Upgrade("Sniper", "Hits backline", {Resource.IRON: 2}, prerequisite = UpgradeId.RANGER_RANGE_1),
     }
@@ -43,6 +47,10 @@ class Ranger(Unit):
                 self._damage += _DAMAGE_BONUS_ARROWS_1
             case UpgradeId.RANGER_ARROWS_2:
                 self._damage += _DAMAGE_BONUS_ARROWS_2
+            case UpgradeId.RANGER_ARROWS_3:
+                self._damage += _DAMAGE_BONUS_ARROWS_3
+            case UpgradeId.RANGER_HASTE:
+                self._attack_speed = int(round(self._attack_speed * _ATTACK_SPEED_BONUS_HASTE))
             case UpgradeId.RANGER_RANGE_1:
                 self._range += _RANGE_BONUS_1
             case UpgradeId.RANGER_RANGE_2:

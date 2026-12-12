@@ -52,6 +52,7 @@ class Mage(Unit):
 
         self.has_heal = False
         self.heal_amount = _STARTING_HEAL_AMOUNT
+        self.healed_ally: Unit | None = None
 
         super().__init__(tile, game_state)
 
@@ -97,6 +98,8 @@ class Mage(Unit):
             self.splash_hits.append(SplashTarget(enemy, damage))
 
     def _heal_ally(self) -> None:
+        self.healed_ally = None
+        
         ally_list: list[Unit] = []
         for ally in self._game_state.owner_of_unit(self).units:
             if ally.alive and ally.health_fraction < 1 and self._in_range(ally):
@@ -107,3 +110,4 @@ class Mage(Unit):
 
         target = min(ally_list, key=lambda ally: (ally.health_fraction, ally.get_board_tile()))
         target.heal(self.heal_amount)
+        self.healed_ally = target

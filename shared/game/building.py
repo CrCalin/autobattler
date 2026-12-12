@@ -61,6 +61,7 @@ class Bank(Building):
 
 _MILL_INCOME_BONUS_1 = 2
 _MILL_INCOME_BONUS_2 = 2
+_MILL_TRADE_BONUS = 6
 
 class LumberMill(Building):
     KIND = BuildingKind.MILL
@@ -69,6 +70,7 @@ class LumberMill(Building):
     UPGRADES = {
         UpgradeId.MILL_INCOME_1: Upgrade("Sharp Saws", f"+{_MILL_INCOME_BONUS_1} wood/rnd", {Resource.WOOD: 4, Resource.IRON: 1}),
         UpgradeId.MILL_INCOME_2: Upgrade("Automated sawmill", f"+{_MILL_INCOME_BONUS_2} wood/rnd", {Resource.WOOD: 6, Resource.IRON: 2}, prerequisite = UpgradeId.MILL_INCOME_1),
+        UpgradeId.MILL_TRADE: Upgrade("Timber Trade", f"+{_MILL_TRADE_BONUS} gold/rnd", {Resource.WOOD: 5}, prerequisite = UpgradeId.MILL_INCOME_1),
     }
     DESCRIPTION = "Deforestation to keep the kingdom's wood reserves high.\n+2 wood/round"
 
@@ -78,12 +80,15 @@ class LumberMill(Building):
                 self._add_income(Resource.WOOD, _MILL_INCOME_BONUS_1)
             case UpgradeId.MILL_INCOME_2:
                 self._add_income(Resource.WOOD, _MILL_INCOME_BONUS_2)
+            case UpgradeId.MILL_TRADE:
+                self._add_income(Resource.GOLD, _MILL_TRADE_BONUS)
             case _:
                 super()._apply_upgrade_effect(upgrade)
 
 
 _MINE_INCOME_BONUS_1 = 2
 _MINE_INCOME_BONUS_2 = 1
+_MINE_GOLD_BONUS = 6
 
 class Mine(Building):
     KIND = BuildingKind.MINE
@@ -92,6 +97,7 @@ class Mine(Building):
     UPGRADES = {
         UpgradeId.MINE_INCOME_1: Upgrade("Deep Shaft", f"+{_MINE_INCOME_BONUS_1} iron/rnd", {Resource.WOOD: 4, Resource.IRON: 2}),
         UpgradeId.MINE_INCOME_2: Upgrade("Rail Carts", f"+{_MINE_INCOME_BONUS_2} gems/rnd", {Resource.WOOD: 6, Resource.IRON: 3}, prerequisite = UpgradeId.MINE_INCOME_1),
+        UpgradeId.MINE_GOLD: Upgrade("Gold Vein", f"+{_MINE_GOLD_BONUS} gold/rnd", {Resource.WOOD: 5}, prerequisite = UpgradeId.MINE_INCOME_1),
     }
     DESCRIPTION = "Sticks and stones may break my bones, but iron...\n+2 iron/round"
 
@@ -101,6 +107,8 @@ class Mine(Building):
                 self._add_income(Resource.IRON, _MINE_INCOME_BONUS_1)
             case UpgradeId.MINE_INCOME_2:
                 self._add_income(Resource.GEMS, _MINE_INCOME_BONUS_2)
+            case UpgradeId.MINE_GOLD:
+                self._add_income(Resource.GOLD, _MINE_GOLD_BONUS)
             case _:
                 super()._apply_upgrade_effect(upgrade)
 

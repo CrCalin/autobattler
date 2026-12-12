@@ -5,7 +5,7 @@
 A two-player online strategy game. Each round, both players secretly spend their resources on units, buildings and upgrades. Then the armies fight automatically, and the losing castle takes damage equal to the total level of the surviving enemy units. The first castle to reach 0 HP loses.
 
 - **4 units:** Fighter, Tank, Mage and Ranger, each with its own upgrade paths.
-- **3 buildings:** Bank (gold), Lumber Mill (wood) and Mine (iron), each with its own upgrades.
+- **3 buildings:** Bank (gold), Lumber Mill (wood) and Mine (iron), each with its own upgrades. A fully upgraded Mine also produces gems, which pay for the strongest unit upgrades.
 - **Economy:** income every round, and an upkeep cost for every unit. Units you can't pay for are dismissed.
 
 | Preparation | Combat |
@@ -110,7 +110,7 @@ Expanded the content and the interface, then refactored and fixed the code:
 - **Buildings:** the Lumber Mill and the Mine, and upgrades for all the buildings (including the Bank's Barracks, which lowers the upkeep of every unit), which are kept from one round to the next.
 - **Interface:** tooltips with stats and descriptions, the resource and round display, shop prices with icons, and highlighted tiles when placing something.
 - **Controls:** keyboard shortcuts, the keybinds menu, and deselecting by clicking or pressing the key again.
-- **Combat visuals:** floating damage numbers, mirrored enemy sprites, flying arrows and fireballs and melee attack animations.
+- **Combat visuals:** floating damage and healing numbers, mirrored enemy sprites, flying arrows and fireballs and melee attack animations.
 - **Refactoring:** `Tile` and `Position` types used across the project, shared code for units and buildings (upgrades, buying, selling, network messages), and cleanup of the unit, shop, login and menu code.
 - **Bug fixes:** a player getting stuck when their opponent disconnects, Tanks circling each other forever, and repeated login requests.
 - **Balance:** tuned the unit and upgrade numbers using simulated fights.

@@ -198,6 +198,10 @@ class Unit(Upgradable):
     def _take_damage(self, damage: int) -> None:
         self._health -= damage
 
+    def _add_health(self, amount: int) -> None:
+        self._max_health += amount
+        self._health += amount # Apply to current turn too
+
     def heal(self, amount: int) -> None:
         self._health = min(self._max_health, self._health + amount)
 

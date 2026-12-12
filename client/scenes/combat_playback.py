@@ -69,6 +69,9 @@ _SHOCKWAVE_WIDTH = 2
 _EXPLOSION_DURATION = 0.3
 _EXPLOSION_COLOR = (255, 140, 40)
 
+_HEAL_BEAM_DURATION = 0.4
+_HEAL_COLOR = (140, 255, 140)
+
 
 # I dont have to deal with shaders yippie
 @cache # this caching is important
@@ -89,6 +92,7 @@ class Hit:
     start: Position
     end: Position
     is_splash: bool
+    is_heal: bool = False
 
 
 class CombatPlayback:
@@ -170,6 +174,15 @@ class CombatPlayback:
             end = self._tile_to_position(target.get_board_tile())
 
             if isinstance(attacker, Mage):
+                if attacker.healed_ally is not None:
+                    self._hits.append(
+                        Hit(
+                        self._ticks, self._unit_sprites[attacker], self._unit_sprites[attacker.healed_ally],
+                        attacker.heal_amount, round(random.uniform(-20, 20)), random.choice((-1, 1)),
+                        start, self._tile_to_position(attacker.healed_ally.get_board_tile()), True, True
+                        )
+                    )
+                
                 for splash_target in attacker.splash_hits:
                     self._hits.append(
                         Hit(
@@ -293,7 +306,15 @@ class CombatPlayback:
             #flash target
             target = hit.target
             target_rect = XYWH(target.center_x, target.center_y, target.width, target.height)
-            draw_texture_rect(_flash_texture(target.base_texture), target_rect, color=color.RED, alpha=alpha, pixelated=True)
+
+            if hit.is_heal:
+                target_color = color.GREEN
+            else:
+                target_color = color.RED
+            draw_texture_rect(_flash_texture(target.base_texture), target_rect, color=target_color, alpha=alpha, pixelated=True)
+
+            if hit.is_heal:
+                self._draw_heal_beam(hit, age)
 
             if hit.is_splash:
                 continue # the main hit already draws the Mage's flash and fireball
@@ -323,10 +344,14 @@ class CombatPlayback:
             # alpha goes form 255 to 0, hit is removed once age reaches _HIT_LIFETIME
             alpha = round((1 - age / _HIT_LIFETIME) * 255)
 
-            self._damage_text.text = str(hit.damage)
+            if hit.is_heal:
+                self._damage_text.text = f"+{hit.damage}"
+                self._damage_text.color = (*_HEAL_COLOR, alpha)
+            else:
+                self._damage_text.text = f"-{hit.damage}"
+                self._damage_text.color = (100, 0, 0, alpha)
             self._damage_text.x = x
             self._damage_text.y = y
-            self._damage_text.color = (100, 0, 0, alpha)
             self._damage_text.draw()
 
     def _draw_castle_hits(self, castle_center: Position, enemy_castle_center: Position) -> None:
@@ -395,6 +420,17 @@ class CombatPlayback:
         radius = _SHOCKWAVE_START_RADIUS + (_SHOCKWAVE_END_RADIUS - _SHOCKWAVE_START_RADIUS) * progress
         tint = (255, 255, 255, round(255 * (1 - progress)))
         draw_circle_outline(*hit.target.position, radius, tint, _SHOCKWAVE_WIDTH, num_segments=32) # arcade uses too few by default
+
+    @staticmethod
+    def _draw_heal_beam(hit: Hit, age: float) -> None:
+        """A green beam from the Mage to the healed ally, so it's clear who healed whom."""
+        if age >= _HEAL_BEAM_DURATION or hit.attacker is hit.target:
+            return
+
+        fade = 1 - age / _HEAL_BEAM_DURATION
+        start, end = hit.attacker.position, hit.target.position
+        draw_line(*start, *end, (*_HEAL_COLOR, round(100 * fade)), line_width=6) # soft glow
+        draw_line(*start, *end, (*_HEAL_COLOR, round(255 * fade)), line_width=2)
 
     @staticmethod
     def _draw_explosion(hit: Hit, age: float, splash_radius: float) -> None:
